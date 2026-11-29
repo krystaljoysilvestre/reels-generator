@@ -25,8 +25,12 @@ export function Hero() {
             <span className="whitespace-nowrap">
               {/* inline-block with side padding + its own taller line box so the
                   gradient clip trims neither the italic glyph nor its descenders,
-                  without loosening the title-card lockup */}
-              <span className="inline-block bg-[linear-gradient(110deg,#2FA4FF,#9B3BFF_44%,#FF2D9B_76%,#FF9A3D)] bg-clip-text px-[0.12em] py-[0.05em] italic leading-[1.15] text-transparent [font-weight:900]">
+                  without loosening the title-card lockup. The negative left margin
+                  cancels the left padding in the layout, so the phrase lines up with
+                  the lines above when it wraps (phones) and the gap after "Cut a" is
+                  a normal space (wider screens). The right padding stays in the
+                  layout: the italic "l" leans into the full stop without it. */}
+              <span className="-ml-[0.12em] inline-block bg-[linear-gradient(110deg,#2FA4FF,#9B3BFF_44%,#FF2D9B_76%,#FF9A3D)] bg-clip-text px-[0.12em] py-[0.05em] italic leading-[1.15] text-transparent [font-weight:900]">
                 finished&nbsp;reel
               </span>
               .
@@ -57,12 +61,14 @@ export function Hero() {
 
         {/* cinematic reel still with slate + crop marks */}
         <div className="relative flex justify-center">
+          {/* Raised above the reel only in the two-column layout. Below lg the columns stack, and the
+              same offset pushed the K up into the hero buttons. */}
           <Image
             src="/kendrix-k.png"
             alt=""
             width={132}
             height={132}
-            className="kx-float absolute left-[-2%] top-[-8%] z-[1] h-auto w-[132px] opacity-[0.92] [filter:drop-shadow(0_20px_56px_rgba(155,59,255,0.6))]"
+            className="kx-float absolute left-[-2%] top-0 z-[1] lg:top-[-8%] h-auto w-[132px] opacity-[0.92] [filter:drop-shadow(0_20px_56px_rgba(155,59,255,0.6))]"
           />
           <figure className="relative z-[2] m-0 w-[270px]">
             {/* The real trailer, replacing the gradient mock that stood here until 2026-08-06. */}
