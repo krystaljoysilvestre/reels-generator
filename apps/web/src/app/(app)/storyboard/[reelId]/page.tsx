@@ -1,8 +1,8 @@
-import { getDb, reels, assets, channels, pipelineSteps, publications, platformConnections } from '@reels/db'
+import { getDb, reels, assets, channels, pipelineSteps, publications, platformConnections, loadApprovalFacts } from '@reels/db'
 import { and, desc, eq } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
 import { assertReelAccess } from '@/lib/access'
-import { type ChannelVoice, type VoiceSettings, moodToVoiceSettings, ToneConfigSchema, AudioPacksSchema, OperatorSfxSchema, PostMetaSchema, ReelCoverSchema, CaptionStyleSchema, TimingsSchema, channelPlatformPreset, PRESET_BEDS, publicationPlatformForTarget, publicationPlatformsForTargets, resolveSidecarSrt } from '@reels/core'
+import { approvalReadiness, type ChannelVoice, type VoiceSettings, moodToVoiceSettings, ToneConfigSchema, AudioPacksSchema, OperatorSfxSchema, PostMetaSchema, ReelCoverSchema, CaptionStyleSchema, TimingsSchema, channelPlatformPreset, PRESET_BEDS, publicationPlatformForTarget, publicationPlatformsForTargets, resolveSidecarSrt } from '@reels/core'
 import { channelMood, MOOD_TINT } from '@/lib/pipeline-phases'
 import { StoryboardEditor } from './StoryboardEditor'
 import { reelMetadata } from '@/lib/page-metadata'
@@ -208,6 +208,18 @@ export default async function StoryboardPage({ params }: { params: Promise<{ ree
     renderQa = qaStep?.status === 'done' ? 'passed' : qaStep?.status === 'failed' ? 'failed' : null
   }
 
+  // Approval readiness (specs/approval-readiness.md): the same rule the approve route enforces, so the
+  // button is disabled with the reason. `revision` is the version on screen; approving sends it back so
+  // a change made after this page loaded is refused rather than approved unseen.
+  let approval: { revision: number; blockedReason: string | null } | null = null
+  if (reel.status === 'spot_check') {
+    const facts = await loadApprovalFacts(reelId)
+    if (facts) {
+      const readiness = approvalReadiness(facts)
+      approval = { revision: facts.renderInputsRevision, blockedReason: readiness.ready ? null : readiness.message }
+    }
+  }
+
   // If the reel hard-failed, surface which step + why (the chain stops at the first failed step).
   let failure: { step: string; error: string } | null = null
   if (reel.status === 'failed') {
@@ -263,6 +275,7 @@ export default async function StoryboardPage({ params }: { params: Promise<{ ree
       // The whole post package, for the finished-reel screen's inline title + caption fields.
       postMeta={parsedMeta.success ? parsedMeta.data : null}
       renderQa={renderQa}
+      approval={approval}
       // The reel's real output size, named on the render ledger's "Rendering the final cut" row.
       renderSize={coverPreset ? `${coverPreset.width}×${coverPreset.height}` : '1080×1920'}
       captionStyle={CaptionStyleSchema.parse(channel?.captionStyle ?? {})}

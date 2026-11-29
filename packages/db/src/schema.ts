@@ -273,6 +273,13 @@ export const reels = pgTable(
     // effect ids (e.g. ['vhs','glitch']) = the operator's explicit choice, applied across the reel.
     videoEffects: jsonb('video_effects'),
     renderUrl: text('render_url'),
+    // Approval readiness (specs/approval-readiness.md). renderInputsRevision counts creator edits that change
+    // the video; every such route bumps it through withRenderInputsChange(). A render chain entry copies it to
+    // renderStartedRevision, and a finished render promotes that to renderedRevision. Approval requires
+    // renderedRevision === renderInputsRevision, so a render made before an edit can't be approved.
+    renderInputsRevision: integer('render_inputs_revision').notNull().default(0),
+    renderStartedRevision: integer('render_started_revision'),
+    renderedRevision: integer('rendered_revision'),
     // Optional operator topic seed for THIS reel's story ("make one about the aswang sa palengke").
     // Read by generate_story → planner; null = the planner explores freely. Never mutated after creation.
     seedIdea: text('seed_idea'),

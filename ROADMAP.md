@@ -22,7 +22,14 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 **Live (verified in production)**
 
-- Web and worker run `da45cf6`, deployed 2026-11-29 with founder approval via `scripts/deploy-railway.sh all` from a
+- The worker runs `db362bf` (PR #52: paid spend is kept when video QA or an SFX upload fails), deployed 2026-11-29
+  07:58 UTC with founder approval via `scripts/deploy-railway.sh worker` from a clean worktree (Railway deployment
+  `cbaa0529`; boot log `build=db362bf (source=stamp)`). The web was deliberately not redeployed: no web code changed
+  since `da45cf6`. No migrations; the worker was idle beforehand and its restart spent nothing. The new failure path
+  was not exercised live (it needs a paid run). Worker rollback target: `da45cf6`. `/api/health` returned
+  `{"ok":true,"build":"da45cf6","buildSource":"stamp","workerBuild":"db362bf","workerBuildSource":"stamp"}`, rechecked
+  2026-11-29 09:30 UTC.
+- Web and worker ran `da45cf6`, deployed 2026-11-29 with founder approval via `scripts/deploy-railway.sh all` from a
   clean worktree at that commit (web `39966810`, worker `e251db16`; no migrations since `8c7898e` and no new
   configuration; worker idle beforehand). CI passed on `da45cf6`
   ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46218591070)).
@@ -34,19 +41,19 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
   and `/signin` returned 200. The Redis-down path itself was proven only locally (unit tests plus the local staging
   stand-in), not by taking production Redis down. Rollback target: `8c7898e`; Railway lists the previous
   deployments as removed, so redeploy it from a clean checkout with the same script.
-- `main` is `cd13d16`: PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
+- `main` is `db362bf`: PR #51 (hero fixes, `dfd5d51`) and PR #52 (cost kept on video-QA and SFX-upload failure,
+  `db362bf`) on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
   2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
   `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
   `67bfbdc`), PR #44 (bundled studio fonts, `be0ca18`), PR #45 (320px wrapping fix, `187b870`), PR #41 (worker build
   reporting, `f5f720b`), PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of
-  `ac7a481`. Studio web and worker run `da45cf6`; #49 and #50 are docs only, so no Studio redeploy is needed.
+  `ac7a481`. #49 and #50 are docs only and #51 is landing only, so none needs a Studio redeploy.
 - Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs
-  `cd13d16` (#50, `dpl_8QERhtQpzpicyYELbFLh5eyrqswj`), per `vercel inspect https://kendrix.io` and the GitHub
-  deployment record, checked 2026-11-29 07:13 UTC. #49 and #50 both rebuilt production; neither changed landing
-  files, so the page was unchanged. Checked 2026-11-29 at 320, 390, 768, 1024 and 1440px: no horizontal scroll,
-  one-line header, no Google Fonts requests. Two small hero layout faults found there (the K logo overlapping the
-  hero buttons below 1024px, and "finished reel" indented when it wraps) are fixed in the PR that carries this
-  update. Vercel skips a merge as "Not affected" only when every changed file is in a workspace package the landing
+  `dfd5d51` (#51, `dpl_CnrKqm67CJUMNg18xeCDYyR9N8uV`, live 07:22 UTC), per `vercel inspect https://kendrix.io`,
+  rechecked 2026-11-29 09:30 UTC. #51 fixed two hero layout faults (the K logo overlapping the hero buttons below
+  1024px, and "finished reel" indented when it wraps); after deploy the page was checked at 320–1440px with no
+  horizontal scroll. Vercel skipped #52 as "Not affected". Rollback target: `dpl_8QERhtQpzpicyYELbFLh5eyrqswj`
+  (`cd13d16`). Vercel skips a merge as "Not affected" only when every changed file is in a workspace package the landing
   app doesn't use (#44, #48); see `specs/release-runbook.md`.
 
 **Passed local or CI checks only (not live)**
@@ -71,7 +78,9 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 - KDX-002/003: blocked until the founder supplies the existing patch. Do not rebuild it.
 - Opening signup: the fresh non-admin journey through export
   ([#30](https://github.com/krystaljoysilvestre/reels-generator/issues/30)) and live account email (Resend not
-  configured) are still unverified.
+  configured) are still unverified. The founder reopened #30 on 2026-11-29: it had been closed as completed on
+  2026-11-24 with no comment and every criterion unticked. Its verification run needs founder approval for paid
+  generation.
 
 **Priorities and session ownership**
 
@@ -110,9 +119,15 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
    (`specs/release-runbook.md`), first used for the `da45cf6` release on 2026-11-29. Remaining: founder review and
    ticking of 2 and 4; rollback never exercised. Open decision: whether to add ffmpeg to CI.
 
+4. **[#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29)**: approval only of the current, checked
+   output the creator reviewed. Built in the PR that carries this update (`specs/approval-readiness.md`, migration
+   `0069`); verified locally against PostgreSQL, not deployed. Deploying needs web and worker together. Follow-up:
+   a cover still being built should block publishing (decided 2026-11-29: it does not block approval).
+
 Other open issues are not in the current priorities:
-[#27](https://github.com/krystaljoysilvestre/reels-generator/issues/27)–[#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29)
-(production safety) and [#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
+[#27](https://github.com/krystaljoysilvestre/reels-generator/issues/27) (cost accounting: PR #52 closed two
+leaks; the audit, actual-versus-estimated spend and duplicate-delivery criteria remain),
+[#28](https://github.com/krystaljoysilvestre/reels-generator/issues/28) (production safety) and [#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
 (drama mode, publishing copy, News Today PH pilot).
 
 The September plan below is kept as history. Where it conflicts with this handoff or the 2026-11-03 recovery record,

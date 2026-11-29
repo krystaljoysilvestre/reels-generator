@@ -22,7 +22,7 @@ import type { PublishDestination, SavedPublication } from './publishing-handoff'
 // the primary action is whatever this reel's next real step is).
 export function ReelReady({
   reelId, channelId, status, title, renderUrl, coverUrl, sceneCount, estSecs, timedSecs, voiceName, musicName, costCents,
-  qa, metricsViews, postMeta, onBack, onRerender, onApprove, loading, error,
+  qa, approvalBlockedReason, metricsViews, postMeta, onBack, onRerender, onApprove, loading, error,
   coverPicker, publishTools, destinations, historicalPublications, hasSubtitles,
 }: {
   reelId: string
@@ -42,6 +42,8 @@ export function ReelReady({
   costCents: number
   /** Did the automated render checks pass? null = they didn't run for this reel. */
   qa: 'passed' | 'failed' | null
+  /** Why this reel can't be approved right now; null = it can. */
+  approvalBlockedReason: string | null
   scheduledAt: string | null
   metricsViews: number | null
   postMeta: PostMeta | null
@@ -188,8 +190,11 @@ export function ReelReady({
 
           {/* ACTIONS — the reel's next real step first, then the ways around it. */}
           <div className="flex flex-col gap-2.5">
+            {isSpotCheck && approvalBlockedReason && (
+              <p className="text-xs text-night-muted">{approvalBlockedReason}</p>
+            )}
             {isSpotCheck && (
-              <button onClick={onApprove} disabled={loading === 'approve' || loading === 'render'} className="btn-primary btn-glow w-full py-3.5 text-sm">
+              <button onClick={onApprove} disabled={Boolean(approvalBlockedReason) || loading === 'approve' || loading === 'render'} className="btn-primary btn-glow w-full py-3.5 text-sm">
                 {loading === 'approve' ? 'Approving…' : (
                   <>
                     Approve reel

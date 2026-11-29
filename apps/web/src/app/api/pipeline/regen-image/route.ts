@@ -1,6 +1,6 @@
 import type { NextRequest} from 'next/server';
 import { NextResponse } from 'next/server'
-import { getDb, scenes, assets, channels, reels } from '@reels/db'
+import { getDb, scenes, assets, channels, reels, withRenderInputsChange } from '@reels/db'
 import { eq, and, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { generateImage, generateImageFal, imageEngineForGenre, FLUX_IMAGE_ENGINE, ContentFilterError, ProviderRateLimitError, llmCall, SCENE_IMAGE_QUALITY } from '@reels/providers'
@@ -264,31 +264,33 @@ async function regenerateImage(req: NextRequest) {
   // throw, and the image is the most expensive call in this route.
   await addSpend(result.costCents)
 
-  const [asset] = await db.insert(assets).values({
-    reelId,
-    channelId: channel.id,
-    kind: 'image',
-    storageKey: result.asset.storageKey,
-    provider,
-    costCents: result.costCents,
-    // Store the prompt that made this image, so undo/redo can restore it alongside the picture — then a
-    // later tweak varies THIS image with a matching prompt instead of a stale, drifted one.
-    meta: { ...result.asset.meta, visualPrompt: contentPrompt },
-  }).returning()
+  await withRenderInputsChange(reelId, async () => {
+    const [asset] = await db.insert(assets).values({
+      reelId,
+      channelId: channel.id,
+      kind: 'image',
+      storageKey: result.asset.storageKey,
+      provider,
+      costCents: result.costCents,
+      // Store the prompt that made this image, so undo/redo can restore it alongside the picture — then a
+      // later tweak varies THIS image with a matching prompt instead of a stale, drifted one.
+      meta: { ...result.asset.meta, visualPrompt: contentPrompt },
+    }).returning()
 
-  // A new image invalidates the OLD clip (it was animated from the previous image) — the stale clips are
-  // deleted below. But PRESERVE the scene's tier: a motion/hero beat (tier "video") stays video and
-  // re-animates from this new image at the next render, instead of silently dropping to a static still and
-  // never regaining motion (the bug behind "hero scenes aren't in motion" after a re-roll). A "still" beat
-  // stays still. Persist the rewritten description so later regens build on it.
-  const descChanged = contentPrompt !== scene.visualPrompt
-  await db.update(scenes)
-    .set({ imageAssetId: asset!.id, ...(descChanged ? { visualPrompt: contentPrompt } : {}) })
-    .where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+    // A new image invalidates the OLD clip (it was animated from the previous image) — the stale clips are
+    // deleted below. But PRESERVE the scene's tier: a motion/hero beat (tier "video") stays video and
+    // re-animates from this new image at the next render, instead of silently dropping to a static still and
+    // never regaining motion (the bug behind "hero scenes aren't in motion" after a re-roll). A "still" beat
+    // stays still. Persist the rewritten description so later regens build on it.
+    const descChanged = contentPrompt !== scene.visualPrompt
+    await db.update(scenes)
+      .set({ imageAssetId: asset!.id, ...(descChanged ? { visualPrompt: contentPrompt } : {}) })
+      .where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
 
-  const reelVideos = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
-  const staleIds = reelVideos.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
-  if (staleIds.length) await db.delete(assets).where(inArray(assets.id, staleIds))
+    const reelVideos = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
+    const staleIds = reelVideos.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
+    if (staleIds.length) await db.delete(assets).where(inArray(assets.id, staleIds))
+  })
 
   // entityLook (when the change edited a character's look): the UI flags the other scenes she's in so the
   // operator can refresh them to match — "update globally, refresh on demand".

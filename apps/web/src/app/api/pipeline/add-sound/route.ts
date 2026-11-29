@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels, stories, scenes } from '@reels/db'
+import { getDb, reels, stories, scenes, withRenderInputsChange } from '@reels/db'
 import { eq, and, sql } from 'drizzle-orm'
 import { llmCall, listVoices, ProviderRateLimitError } from '@reels/providers'
 import { OperatorSfxSchema, cueVolumeDb, type OperatorCue } from '@reels/core'
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
         : { words: data.words ?? '', speaker: data.speaker || undefined, delivery: data.delivery || undefined, voiceId }),
     }
 
-    await db.update(reels).set({ operatorSfx: [...existing, cue], updatedAt: new Date() }).where(eq(reels.id, reelId))
+    await withRenderInputsChange(reelId, () => db.update(reels).set({ operatorSfx: [...existing, cue], updatedAt: new Date() }).where(eq(reels.id, reelId)))
     return NextResponse.json({ ok: true, cue })
   } catch (err) {
     // The call may have paid for one or more provider requests before failing — bill those, don't lose them.

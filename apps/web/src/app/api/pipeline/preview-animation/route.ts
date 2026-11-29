@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, scenes, assets, reels, channels } from '@reels/db'
+import { getDb, scenes, assets, reels, channels, withRenderInputsChange } from '@reels/db'
 import { eq, and, sql } from 'drizzle-orm'
 import { generateVideo, FalEngineSchema, ContentFilterError, ProviderRateLimitError } from '@reels/providers'
 import { resolveMotionSettings, channelPlatformPreset } from '@reels/core'
@@ -89,15 +89,17 @@ export async function POST(req: NextRequest) {
         .where(eq(reels.id, reelId))
       costAdded += result.costCents
 
-      await db.insert(assets).values({
-        reelId,
-        channelId: reel.channelId,
-        kind: 'video',
-        storageKey: result.asset.storageKey,
-        provider: 'fal',
-        providerJobId: result.providerJobId ?? null,
-        costCents: result.costCents,
-        meta: { ...result.asset.meta, sceneIdx, variationIdx: v },
+      await withRenderInputsChange(reelId, async () => {
+        await db.insert(assets).values({
+          reelId,
+          channelId: reel.channelId,
+          kind: 'video',
+          storageKey: result.asset.storageKey,
+          provider: 'fal',
+          providerJobId: result.providerJobId ?? null,
+          costCents: result.costCents,
+          meta: { ...result.asset.meta, sceneIdx, variationIdx: v },
+        })
       })
     }
   } catch (err) {

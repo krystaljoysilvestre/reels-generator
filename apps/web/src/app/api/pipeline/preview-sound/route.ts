@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels, channels } from '@reels/db'
+import { getDb, reels, channels, withRenderInputsChange } from '@reels/db'
 import { eq, sql } from 'drizzle-orm'
 import { generateSfx, generateSpeechClip, ProviderRateLimitError } from '@reels/providers'
 import {
@@ -64,9 +64,11 @@ export async function POST(req: NextRequest) {
     // Atomic cost increment so concurrent previews of different cues don't drop spend. (operatorSfx itself
     // is a read-modify-write, but the per-cue inFlight lock serializes same-cue calls and the clip is
     // freely regenerable, so a rare cross-cue overwrite is low-impact.)
-    await db.update(reels)
-      .set({ operatorSfx: next, costCents: sql`${reels.costCents} + ${costCents}`, updatedAt: new Date() })
-      .where(eq(reels.id, reelId))
+    await withRenderInputsChange(reelId, async () => {
+      await db.update(reels)
+        .set({ operatorSfx: next, costCents: sql`${reels.costCents} + ${costCents}`, updatedAt: new Date() })
+        .where(eq(reels.id, reelId))
+    })
 
     return NextResponse.json({ ok: true, url: `/api/asset?key=${encodeURIComponent(assetKey)}`, costCents })
   } catch (err) {

@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels, pipelineSteps } from '@reels/db'
+import { getDb, reels, pipelineSteps, renderChainStartFields } from '@reels/db'
 import { and, desc, eq } from 'drizzle-orm'
 import { enqueueStep } from '@reels/queue'
 import { baseStepName } from '@reels/core'
@@ -53,7 +53,14 @@ export async function POST(req: NextRequest) {
   // ('generate_images') the dispatcher knows, and resolve its reset status from the base name.
   const retryStep = baseStepName(recoverable.stepName)
   const resetStatus = STEP_RESET_STATUS[retryStep] ?? 'rendering'
-  await db.update(reels).set({ status: resetStatus as never, updatedAt: new Date() }).where(eq(reels.id, reelId))
+  // A retry from the top of the render chain re-reads every input, so the render it makes includes every
+  // edit so far. A retry further in reuses earlier steps' output and keeps the revision its chain started
+  // with, so edits made since then still need a re-render before approval (specs/approval-readiness.md).
+  await db.update(reels).set({
+    status: resetStatus as never,
+    ...(retryStep === 'generate_tts' ? renderChainStartFields() : {}),
+    updatedAt: new Date(),
+  }).where(eq(reels.id, reelId))
 
   // Clear the selected failed row before re-enqueueing. runStep will replace its status for ordinary
   // canonical/fan-out rows; fallback canonical rows can otherwise remain failed forever after recovery.

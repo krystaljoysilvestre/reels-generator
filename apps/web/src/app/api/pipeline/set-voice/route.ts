@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels } from '@reels/db'
+import { getDb, reels, withRenderInputsChange } from '@reels/db'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { VoiceSettingsSchema } from '@reels/core'
@@ -29,6 +29,6 @@ export async function POST(req: NextRequest) {
   if (voiceSettings !== undefined) updates['voiceSettings'] = voiceSettings // null clears the override → auto
 
   const db = getDb()
-  await db.update(reels).set(updates).where(eq(reels.id, reelId))
+  await withRenderInputsChange(reelId, () => db.update(reels).set(updates).where(eq(reels.id, reelId)))
   return NextResponse.json({ ok: true })
 }

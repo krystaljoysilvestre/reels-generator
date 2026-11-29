@@ -1,6 +1,6 @@
 import type { NextRequest} from 'next/server';
 import { NextResponse } from 'next/server'
-import { getDb, scenes } from '@reels/db'
+import { getDb, scenes, withRenderInputsChange } from '@reels/db'
 import { eq, and } from 'drizzle-orm'
 import { requireReelOwner } from '@/lib/api-access'
 
@@ -19,6 +19,6 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb()
-  await db.update(scenes).set({ tier }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+  await withRenderInputsChange(reelId, () => db.update(scenes).set({ tier }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx))))
   return NextResponse.json({ ok: true })
 }

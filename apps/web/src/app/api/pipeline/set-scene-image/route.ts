@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, scenes, assets } from '@reels/db'
+import { getDb, scenes, assets, withRenderInputsChange } from '@reels/db'
 import { eq, and } from 'drizzle-orm'
 import { requireReelOwner } from '@/lib/api-access'
 
@@ -23,13 +23,13 @@ export async function POST(req: NextRequest) {
   // THIS image with a matching prompt — not the newest, drifted one. The displayed image is the source of
   // truth for both the picture and its prompt.
   const savedPrompt = (asset.meta as Record<string, unknown>)['visualPrompt']
-  await db.update(scenes)
+  await withRenderInputsChange(reelId, () => db.update(scenes)
     .set({
       imageAssetId: assetId,
       tier: 'still', // a swapped still image invalidates any motion clip
       ...(typeof savedPrompt === 'string' && savedPrompt.trim() ? { visualPrompt: savedPrompt } : {}),
     })
-    .where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+    .where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx))))
 
   return NextResponse.json({ ok: true, storageKey: asset.storageKey })
 }

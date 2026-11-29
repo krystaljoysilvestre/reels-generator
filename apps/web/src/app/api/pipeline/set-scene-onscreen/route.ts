@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, scenes } from '@reels/db'
+import { getDb, scenes, withRenderInputsChange } from '@reels/db'
 import { eq, and } from 'drizzle-orm'
 import { requireReelOwner } from '@/lib/api-access'
 
@@ -23,6 +23,6 @@ export async function POST(req: NextRequest) {
   const cleaned = (typeof onScreenText === 'string' ? onScreenText : '').trim().slice(0, 200) || null
 
   const db = getDb()
-  await db.update(scenes).set({ onScreenText: cleaned }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+  await withRenderInputsChange(reelId, () => db.update(scenes).set({ onScreenText: cleaned }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx))))
   return NextResponse.json({ ok: true })
 }

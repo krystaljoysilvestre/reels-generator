@@ -1,6 +1,6 @@
 import type { NextRequest} from 'next/server';
 import { NextResponse } from 'next/server'
-import { getDb, reels, visualTruthBlockers } from '@reels/db'
+import { getDb, reels, renderChainStartFields, visualTruthBlockers } from '@reels/db'
 import { eq } from 'drizzle-orm'
 import { transition, VoiceSettingsSchema, type VoiceSettings } from '@reels/core'
 import { enqueueStep } from '@reels/queue'
@@ -53,6 +53,8 @@ export async function POST(req: NextRequest) {
   // null so generate_tts auto-derives from the story's mood.
   await db.update(reels).set({
     status: 'rendering',
+    // The render will include every edit counted so far (specs/approval-readiness.md).
+    ...renderChainStartFields(),
     voiceId,
     ...(voiceSettings ? { voiceSettings } : {}),
     alertNote: null, // picking a voice + rendering resolves any needs-attention note (e.g. auto-mode voice stall)
