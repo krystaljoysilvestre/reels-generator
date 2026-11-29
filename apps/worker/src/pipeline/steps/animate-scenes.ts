@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { getDb, reels, scenes, assets, channels } from '@reels/db'
-import { generateVideo, buildInputHash, FalEngineSchema, downloadBuffer, llmCall, musicCostCents } from '@reels/providers'
+import { generateVideo, buildInputHash, FalEngineSchema, downloadBuffer, llmCall, musicCostCents, spendFromError } from '@reels/providers'
 import { TimingsSchema, channelPlatformPreset, budgetCapForSeconds, planMusicGeneration } from '@reels/core'
 import { buildVideoQAPrompt, VIDEO_QA_V1_VERSION, VideoQASchema } from '../../prompts-bridge.js'
 import { spotFoleyForReel } from './foley-spot.js'
@@ -76,7 +76,9 @@ async function videoQA(videoStorageKey: string, durationSec: number, reelId: str
     return { pass: r.data.pass, issues: r.data.issues, costCents: r.costCents }
   } catch (err) {
     console.warn(`[video-qa] ${reelId.slice(0, 8)} scene${sceneIdx} QA skipped (error): ${err instanceof Error ? err.message : String(err)}`)
-    return { pass: true, issues: [], costCents: 0 }
+    // A failed vision response can still have paid for completions and schema repair. Keep QA
+    // fail-soft while returning that spend through the caller's existing runStep cost sink.
+    return { pass: true, issues: [], costCents: spendFromError(err) }
   }
 }
 
