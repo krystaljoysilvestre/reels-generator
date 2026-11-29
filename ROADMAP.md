@@ -14,7 +14,7 @@ sequenced this way — lives in `dna/company/roadmap.md` (company DNA starts at
 
 ---
 
-## Current handoff — 2026-11-24
+## Current handoff — 2026-11-29
 
 **Roles:** Tala owns this roadmap and acceptance review; the implementation session owns code; the founder
 approves releases. Both Claude Code sessions read this section from the shared Git ref named in the handoff
@@ -23,22 +23,29 @@ configuration changes.
 
 **Live (verified in production)**
 
-- Web and worker run `8c7898e`, deployed 2026-11-24 with founder approval via `scripts/deploy-railway.sh all` from a
-  clean worktree (web `61dc91b9`, worker `73bfe0bd`; no migrations since `22dfb12`; worker idle beforehand).
+- Web and worker run `da45cf6`, deployed 2026-11-29 with founder approval via `scripts/deploy-railway.sh all` from a
+  clean worktree at that commit (web `39966810`, worker `e251db16`; no migrations since `8c7898e` and no new
+  configuration; worker idle beforehand). CI passed on `da45cf6`
+  ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46218591070)).
   `https://app.kendrix.io/api/health` returned
-  `{"ok":true,"build":"8c7898e","buildSource":"stamp","workerBuild":"8c7898e","workerBuildSource":"stamp"}` at
-  15:32 UTC, and the worker logged `build=8c7898e (source=stamp)`. Studio `/signin` loads the bundled fonts (#44) with
-  no Google Fonts requests. The worker's startup trend refresh spent 2¢, as on every restart. Rollback: Railway lists
-  the previous web deployment as removed, so redeploy `22dfb12` from a clean checkout with the same script.
-- `main` is `e8fe6eb`: PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts, `67bfbdc`), PR #44 (bundled
+  `{"ok":true,"build":"da45cf6","buildSource":"stamp","workerBuild":"da45cf6","workerBuildSource":"stamp"}` at
+  04:18 UTC, and the worker logged `build=da45cf6 (source=stamp)`. The release carries PR #48: rate limits no longer
+  hang when Redis is down (sign-up, sign-in and account-email requests count per process instead; provider calls
+  skip the shared cap). Live check: an empty `POST /api/register` passed the limiter and returned 400 in 0.19s,
+  and `/signin` returned 200. The Redis-down path itself was proven only locally (unit tests plus the local staging
+  stand-in), not by taking production Redis down. Rollback target: `8c7898e`; Railway lists the previous
+  deployments as removed, so redeploy it from a clean checkout with the same script.
+- `main` is `da45cf6`: PR #47 (release runbook, `442e854`) and PR #48 (Redis-down limiter fix, `da45cf6`) on top of
+  `e8fe6eb`. Earlier: PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts, `67bfbdc`), PR #44 (bundled
   studio fonts, `be0ca18`), PR #45 (320px wrapping fix, `187b870`), PR #41 (worker build reporting, `f5f720b`),
-  PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of `ac7a481`. CI passed on
-  `e8fe6eb`, including the Postgres and Redis suites. Studio web and worker run `8c7898e`; `e8fe6eb` differs only in
-  `.github/workflows/ci.yml`, so no studio redeploy is needed.
-- Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs `main` at
-  `e8fe6eb` (`dpl_3XeRijhrUvcobTXJc7TBsschBEYj`), per Vercel's production deployment, checked 2026-11-24 16:12 UTC.
-  Vercel rebuilds it on every merge to `main`, including #41, #40 and #46, which change no landing files; the page is
-  unchanged.
+  PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of `ac7a481`. Studio web and
+  worker run `main`.
+- Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs
+  `442e854` (#47, `dpl_3aRAPmZPpB7VRkVZmNSwroSKK2u5`), per `vercel inspect https://kendrix.io` and the GitHub
+  deployment record, checked 2026-11-29 04:48 UTC; the page returns 200. Vercel skipped #48 (`da45cf6`) as "Not
+  affected" (the CLI lists it as Canceled), so the site stays on `442e854`. No landing files changed in #47 or #48, so
+  the page is unchanged. Vercel does not rebuild on every merge: #41, #40, #46 and #47 rebuilt, #44 and #48 were
+  skipped.
 
 **Passed local or CI checks only (not live)**
 
@@ -54,8 +61,9 @@ configuration changes.
   decision. Criteria 1 (deployed builds known) and 3 (CI path with recorded suites) are met and ticked. CI on
   `e8fe6eb` ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/45433525288)) ran every test
   file, including 10 Postgres integration files and the Redis limiter test, except the two ffmpeg audio files
-  (5 tests; no ffmpeg in CI). Still open: (2) a written, verified account of deploy triggers and rollback;
-  (4) a release checklist. Progress comments:
+  (5 tests; no ffmpeg in CI). Criteria (2) deploy triggers and rollback and (4) release checklist are written up in
+  `specs/release-runbook.md` (PR #47, `442e854`), and the `da45cf6` release followed that checklist. Neither
+  criterion is ticked on the issue yet: rollback has not been exercised, and ticking is the founder's call. Progress comments:
   [deploy](https://github.com/krystaljoysilvestre/reels-generator/issues/26#issuecomment-7136432959),
   [CI](https://github.com/krystaljoysilvestre/reels-generator/issues/26#issuecomment-7137432297).
 - KDX-002/003: blocked until the founder supplies the existing patch. Do not rebuild it.
@@ -92,10 +100,13 @@ configuration changes.
    production build (`67bfbdc`), via `vercel rollback`. KDX-001 has no open items.
 2. **KDX-002/003**: open-signup, sample-only Studio preview. Verify real sign-in in isolated staging, block paid
    generation, retries and background jobs for free accounts, and prove signup and verification-email limits hold
-   without Redis. Pricing and subscriptions are separate work. Waiting on the patch.
+   without Redis. Pricing and subscriptions are separate work. Waiting on the patch. On `main` and live since
+   2026-11-29 (PR #48): with Redis down, sign-up requests no longer hang and the limit holds per web process. The
+   candidate still has to prove its own signup and verification-email limits.
 3. **#26**: release baseline. #41 and #40 merged and deployed 2026-11-24; web and worker verified at `8c7898e`.
-   PR #46 added the Redis suite to CI (`e8fe6eb`). Kept separate from KDX work. Remaining: criteria 2 and 4
-   (deploy-trigger and rollback write-up, release checklist). Open decision: whether to add ffmpeg to CI.
+   PR #46 added the Redis suite to CI (`e8fe6eb`). Kept separate from KDX work. PR #47 wrote up criteria 2 and 4
+   (`specs/release-runbook.md`), first used for the `da45cf6` release on 2026-11-29. Remaining: founder review and
+   ticking of 2 and 4; rollback never exercised. Open decision: whether to add ffmpeg to CI.
 
 Other open issues are not in the current priorities:
 [#27](https://github.com/krystaljoysilvestre/reels-generator/issues/27)–[#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29)
