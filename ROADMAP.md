@@ -34,17 +34,20 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
   and `/signin` returned 200. The Redis-down path itself was proven only locally (unit tests plus the local staging
   stand-in), not by taking production Redis down. Rollback target: `8c7898e`; Railway lists the previous
   deployments as removed, so redeploy it from a clean checkout with the same script.
-- `main` is `da45cf6`: PR #47 (release runbook, `442e854`) and PR #48 (Redis-down limiter fix, `da45cf6`) on top of
-  `e8fe6eb`. Earlier: PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts, `67bfbdc`), PR #44 (bundled
-  studio fonts, `be0ca18`), PR #45 (320px wrapping fix, `187b870`), PR #41 (worker build reporting, `f5f720b`),
-  PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of `ac7a481`. Studio web and
-  worker run `main`.
+- `main` is `cd13d16`: PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
+  2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
+  `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
+  `67bfbdc`), PR #44 (bundled studio fonts, `be0ca18`), PR #45 (320px wrapping fix, `187b870`), PR #41 (worker build
+  reporting, `f5f720b`), PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of
+  `ac7a481`. Studio web and worker run `da45cf6`; #49 and #50 are docs only, so no Studio redeploy is needed.
 - Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs
-  `442e854` (#47, `dpl_3aRAPmZPpB7VRkVZmNSwroSKK2u5`), per `vercel inspect https://kendrix.io` and the GitHub
-  deployment record, checked 2026-11-29 04:48 UTC; the page returns 200. Vercel skipped #48 (`da45cf6`) as "Not
-  affected" (the CLI lists it as Canceled), so the site stays on `442e854`. No landing files changed in #47 or #48, so
-  the page is unchanged. Vercel does not rebuild on every merge: #41, #40, #46 and #47 rebuilt, #44 and #48 were
-  skipped.
+  `cd13d16` (#50, `dpl_8QERhtQpzpicyYELbFLh5eyrqswj`), per `vercel inspect https://kendrix.io` and the GitHub
+  deployment record, checked 2026-11-29 07:13 UTC. #49 and #50 both rebuilt production; neither changed landing
+  files, so the page was unchanged. Checked 2026-11-29 at 320, 390, 768, 1024 and 1440px: no horizontal scroll,
+  one-line header, no Google Fonts requests. Two small hero layout faults found there (the K logo overlapping the
+  hero buttons below 1024px, and "finished reel" indented when it wraps) are fixed in the PR that carries this
+  update. Vercel skips a merge as "Not affected" only when every changed file is in a workspace package the landing
+  app doesn't use (#44, #48); see `specs/release-runbook.md`.
 
 **Passed local or CI checks only (not live)**
 
