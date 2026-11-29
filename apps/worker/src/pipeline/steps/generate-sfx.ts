@@ -1,7 +1,7 @@
 import { eq, and } from 'drizzle-orm'
 import { createHash } from 'node:crypto'
 import { getDb, reels, stories, assets } from '@reels/db'
-import { generateSfx as elGenerateSfx, generateSpeechClip, buildInputHash } from '@reels/providers'
+import { generateSfx as elGenerateSfx, generateSpeechClip, buildInputHash, spendFromError } from '@reels/providers'
 import {
   AudioScriptSchema,
   AudioPacksSchema,
@@ -142,6 +142,11 @@ export async function generateSfx(reelId: string): Promise<void> {
           durationSec: dur,
           slugSuffix,
           ...(sustained ? { loop: true } : {}),
+        }).catch((error: unknown) => {
+          // Upload can fail after synthesis was paid. Record that spend before runPool replaces the
+          // provider error with its combined message, otherwise the harness cannot recover it.
+          cost.add(spendFromError(error))
+          throw error
         })
         totalCost += sfxResult.costCents
         // Also report through the sink. A LATER cue in this batch throwing would otherwise lose this cue's
