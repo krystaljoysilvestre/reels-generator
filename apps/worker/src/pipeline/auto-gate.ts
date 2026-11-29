@@ -1,5 +1,5 @@
 import { eq, and, gt, isNotNull } from 'drizzle-orm'
-import { getDb, reels, channels, stories, assets, publications, pipelineSteps, sceneImageOrigins, resolveYouTubeAuth, markConnectionError, assertVisualTruthReady, recordPublication } from '@reels/db'
+import { getDb, reels, channels, stories, assets, publications, pipelineSteps, sceneImageOrigins, resolveYouTubeAuth, markConnectionError, assertVisualTruthReady, recordPublication, renderChainStartFields, approveReel } from '@reels/db'
 import { enqueueStep } from '@reels/queue'
 import { listVoices, downloadBuffer, uploadToYouTube, toElevenLabsLang, type YouTubeAuth } from '@reels/providers'
 import { PostingRulesSchema, publicationPlatformsForTargets, canTransition, PostMetaSchema, formatPostCaption, formatImageCredits, StoryBibleSchema, matchNarratorVoice, nextPublishSlot, resolvePublishSlots, resolvePublishDays, resolveSidecarSrt, type PostingRules, type ChannelVoice, type NarratorVoice } from '@reels/core'
@@ -93,7 +93,7 @@ export async function autoCrossGate(stepName: string, reelId: string): Promise<v
         .where(eq(reels.id, reelId))
       return
     }
-    await db.update(reels).set({ status: 'rendering', voiceId, alertNote: null, updatedAt: new Date() }).where(eq(reels.id, reelId))
+    await db.update(reels).set({ status: 'rendering', ...renderChainStartFields(), voiceId, alertNote: null, updatedAt: new Date() }).where(eq(reels.id, reelId))
     await enqueueStep({ reelId, stepName: 'generate_tts' })
     console.log(`[auto] ${reelId.slice(0, 8)} storyboard → rendering (voice=${voiceId})`)
   } else if (stepName === 'render_qa') {
@@ -101,7 +101,14 @@ export async function autoCrossGate(stepName: string, reelId: string): Promise<v
     // = approve-spot-check: spot_check → approved. Unlike the manual route, NO isReference promotion:
     // nobody watched this reel and nothing measured it, so it must not become a few-shot example the
     // writer imitates. On auto channels, logged performance is the only promoter (record-metrics ≥70).
-    await setReelStatus(reelId, 'approved')
+    // Same readiness rule as the creator's Approve (specs/approval-readiness.md), minus "the version you
+    // watched": nobody watched. An edit made while auto mode was rendering leaves the reel at spot check.
+    const approval = await approveReel(reelId)
+    if (!approval.approved) {
+      const reason = approval.readiness && !approval.readiness.ready ? approval.readiness.blocker : 'unknown'
+      console.warn(`[auto] ${reelId.slice(0, 8)} left at spot-check: not ready to approve (${reason})`)
+      return
+    }
     console.log(`[auto] ${reelId.slice(0, 8)} spot-check → approved`)
 
     // Opt-in last mile: upload the approved reel to YouTube (mirrors /api/pipeline/publish-youtube —

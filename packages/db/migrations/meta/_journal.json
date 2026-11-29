@@ -484,6 +484,13 @@
       "when": 1790248810135,
       "tag": "0068_publication_post_url",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795942656374,
+      "tag": "0069_approval_readiness",
+      "breakpoints": true
     }
   ]
 }

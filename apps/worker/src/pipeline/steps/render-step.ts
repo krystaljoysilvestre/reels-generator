@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdir, writeFile, rm, copyFile } from 'node:fs/promises'
-import { getDb, reels, scenes, assets, channels, assertVisualTruthReady } from '@reels/db'
+import { getDb, reels, scenes, assets, channels, assertVisualTruthReady, renderFinishedFields } from '@reels/db'
 import { downloadBuffer, uploadFile, buildInputHash } from '@reels/providers'
 import { TimingsSchema, LutConfigSchema, CaptionStyleSchema, channelPlatformPreset, effectsFromSelection, parseMotion, effectiveGenre, computeMediaDisclosure, MediaOriginSchema,} from '@reels/core'
 import { renderReelWithRemotion } from '@reels/render/remotion/render-remotion'
@@ -421,6 +421,6 @@ export async function renderStep(reelId: string): Promise<void> {
 
   await db
     .update(reels)
-    .set({ renderUrl: result.output.storageKey as string, status: 'render_qa', updatedAt: new Date() })
+    .set({ renderUrl: result.output.storageKey as string, ...renderFinishedFields(), status: 'render_qa', updatedAt: new Date() })
     .where(eq(reels.id, reelId))
 }

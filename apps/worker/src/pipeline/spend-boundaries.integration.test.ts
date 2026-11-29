@@ -11,7 +11,14 @@ import type {
 import type { runStep as RunStepFunction } from './harness.js'
 
 const TEST_DATABASE_URL = process.env['TEST_DATABASE_URL']
-const PREVIOUS_GLOBAL_CAP = process.env['GLOBAL_DAILY_SPEND_CAP_CENTS']
+// Set the env-backed global kill-switch before ANY import runs: @reels/core reads it once at load, and
+// @reels/db (imported above) loads @reels/core. A 1¢ cap keeps the fixture deterministic even if another
+// integration suite has rows in this shared test database.
+const PREVIOUS_GLOBAL_CAP = vi.hoisted(() => {
+  const previous = process.env['GLOBAL_DAILY_SPEND_CAP_CENTS']
+  process.env['GLOBAL_DAILY_SPEND_CAP_CENTS'] = '1'
+  return previous
+})
 
 const REEL_CAP_USER_ID = randomUUID()
 const USER_CAP_USER_ID = randomUUID()
@@ -46,9 +53,6 @@ const context = (reelId: string, inputHash: string, budgetCap: number) => ({
 describe.skipIf(!TEST_DATABASE_URL)('database-backed spend boundaries', () => {
   beforeAll(async () => {
     process.env['DATABASE_URL'] = TEST_DATABASE_URL
-    // Load the core/harness only after setting the env-backed global kill-switch. A 1¢ cap keeps the
-    // fixture deterministic even if another integration suite has rows in this shared test database.
-    process.env['GLOBAL_DAILY_SPEND_CAP_CENTS'] = '1'
     core = await import('@reels/core')
     ;({ runStep } = await import('./harness.js'))
 

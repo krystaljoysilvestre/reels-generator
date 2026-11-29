@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { getDb, reels, scenes, stories } from '@reels/db'
+import { getDb, reels, scenes, stories, withRenderInputsChange } from '@reels/db'
 import { requireReelOwner } from '@/lib/api-access'
 
 const InputSchema = z.object({
@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
   const db = getDb()
   const reel = await db.query.reels.findFirst({ where: eq(reels.id, reelId) })
   if (!reel?.storyId) return NextResponse.json({ error: 'Reel or story not found' }, { status: 404 })
+  const storyId = reel.storyId
 
   // Only edit narration in states where the operator hasn't handed off to a render. Editing during
   // 'rendering'/'render_qa' rewrites story.body while TTS is synthesizing the OLD body — compute_timings'
@@ -41,19 +42,21 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  await db.update(scenes).set({ narrationText }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+  await withRenderInputsChange(reelId, async () => {
+    await db.update(scenes).set({ narrationText }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
 
-  const all = await db.query.scenes.findMany({
-    where: eq(scenes.reelId, reelId),
-    orderBy: [asc(scenes.idx)],
-    columns: { narrationText: true },
+    const all = await db.query.scenes.findMany({
+      where: eq(scenes.reelId, reelId),
+      orderBy: [asc(scenes.idx)],
+      columns: { narrationText: true },
+    })
+    const body = all.map((s) => s.narrationText.trim()).filter(Boolean).join('\n')
+    // Clear the peak anchor: it points at a verbatim line in the OLD body, so after an edit it's either
+    // stale or (when a prior extraction found nothing usable, stored as '') a marker that would stop
+    // breakdown_scenes from ever extracting one again. Null means "not extracted yet" — it re-derives from
+    // the new text, which is what drives the climax scene and the music swell.
+    await db.update(stories).set({ body, twistAnchor: null, updatedAt: new Date() }).where(eq(stories.id, storyId))
   })
-  const body = all.map((s) => s.narrationText.trim()).filter(Boolean).join('\n')
-  // Clear the peak anchor: it points at a verbatim line in the OLD body, so after an edit it's either
-  // stale or (when a prior extraction found nothing usable, stored as '') a marker that would stop
-  // breakdown_scenes from ever extracting one again. Null means "not extracted yet" — it re-derives from
-  // the new text, which is what drives the climax scene and the music swell.
-  await db.update(stories).set({ body, twistAnchor: null, updatedAt: new Date() }).where(eq(stories.id, reel.storyId))
 
   return NextResponse.json({ ok: true })
 }

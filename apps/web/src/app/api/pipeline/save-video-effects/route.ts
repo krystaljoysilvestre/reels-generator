@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels } from '@reels/db'
+import { getDb, reels, withRenderInputsChange } from '@reels/db'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { isVideoEffectId } from '@reels/core'
@@ -22,6 +22,6 @@ export async function POST(req: NextRequest) {
 
   const value = parsed.data.effects === null ? null : parsed.data.effects.filter(isVideoEffectId)
   const db = getDb()
-  await db.update(reels).set({ videoEffects: value as never, updatedAt: new Date() }).where(eq(reels.id, parsed.data.reelId))
+  await withRenderInputsChange(parsed.data.reelId, () => db.update(reels).set({ videoEffects: value as never, updatedAt: new Date() }).where(eq(reels.id, parsed.data.reelId)))
   return NextResponse.json({ ok: true })
 }

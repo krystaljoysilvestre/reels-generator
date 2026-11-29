@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels, scenes, channels, assets } from '@reels/db'
+import { getDb, reels, scenes, channels, assets, withRenderInputsChange } from '@reels/db'
 import { eq, and, inArray, sql } from 'drizzle-orm'
 import { llmCall, ProviderRateLimitError } from '@reels/providers'
 import { animatorMotionPrompt } from '@reels/core'
@@ -55,10 +55,12 @@ export async function POST(req: NextRequest) {
     const motionPrompt = animatorMotionPrompt(data.cameraMove, data.subjectMotion)
 
     // Arm for (re)animation from the CURRENT image: video tier + drop the stale clip so animate regenerates.
-    await db.update(scenes).set({ motionPrompt, tier: 'video' }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
-    const reelClips = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
-    const staleIds = reelClips.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
-    if (staleIds.length) await db.delete(assets).where(inArray(assets.id, staleIds))
+    await withRenderInputsChange(reelId, async () => {
+      await db.update(scenes).set({ motionPrompt, tier: 'video' }).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+      const reelClips = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
+      const staleIds = reelClips.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
+      if (staleIds.length) await db.delete(assets).where(inArray(assets.id, staleIds))
+    })
 
     return NextResponse.json({ ok: true, motionPrompt, subjectMotion: data.subjectMotion, cameraMove: data.cameraMove })
   } catch (err) {

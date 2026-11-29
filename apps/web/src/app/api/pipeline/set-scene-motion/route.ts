@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, scenes, assets } from '@reels/db'
+import { getDb, scenes, assets, withRenderInputsChange } from '@reels/db'
 import { eq, and, inArray } from 'drizzle-orm'
 import { resolveMotionSettings } from '@reels/core'
 import { requireReelOwner } from '@/lib/api-access'
@@ -37,15 +37,18 @@ export async function POST(req: NextRequest) {
     if (prev.durationSec !== next.durationSec) { update.motionSettings = next; changed = true }
   }
 
-  if (Object.keys(update).length > 0) {
-    await db.update(scenes).set(update).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
-  }
+  // Only a real change invalidates the finished render; a no-op save must not force a re-render.
+  if (Object.keys(update).length > 0 || changed) await withRenderInputsChange(reelId, async () => {
+    if (Object.keys(update).length > 0) {
+      await db.update(scenes).set(update).where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+    }
 
-  if (changed) {
-    const reelVideos = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
-    const staleIds = reelVideos.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
-    if (staleIds.length) await db.delete(assets).where(inArray(assets.id, staleIds))
-  }
+    if (changed) {
+      const reelVideos = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
+      const staleIds = reelVideos.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
+      if (staleIds.length) await db.delete(assets).where(inArray(assets.id, staleIds))
+    }
+  })
 
   return NextResponse.json({ ok: true, changed })
 }

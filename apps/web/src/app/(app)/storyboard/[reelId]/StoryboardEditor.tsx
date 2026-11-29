@@ -63,6 +63,8 @@ interface StoryboardEditorProps {
   } | null
   postMeta: PostMeta | null // the whole post package — the finished-reel screen edits title + caption inline
   renderQa: 'passed' | 'failed' | null // did the automated render checks pass? null = they didn't run
+  // Spot check only: the version on screen and, if it can't be approved, why (specs/approval-readiness.md).
+  approval: { revision: number; blockedReason: string | null } | null
   renderSize: string // the channel's real output size, e.g. "1080×1920", named on the render ledger
   captionStyle: CaptionStyle // the channel's burned-in caption look, previewed on the stage
   musicMood: string | null // this reel's background-music mood override (MusicMood); null = inherit the channel default
@@ -83,7 +85,7 @@ interface StoryboardEditorProps {
 export function StoryboardEditor({
   reel, story, scenes: initialScenes, voicePool, voiceRecommend,
   sceneImages, sceneImageQa, sceneImageHistory, sceneVideoVariations, renderUrl: initialRenderUrl, renderDurationSecs, packaging,
-  postMeta, renderQa, renderSize, captionStyle,
+  postMeta, renderQa, approval, renderSize, captionStyle,
   musicMood: initialMusicMood, channelMusicMood, aiMusic, musicMode, channelMusicTracks, musicUploadUrl: initialMusicUploadUrl,
   initialVideoEffects, initialOperatorSfx, initialVoiceSettings,
   channelName, genreCategory, moodTint, failure,
@@ -522,12 +524,14 @@ export function StoryboardEditor({
     setError(null)
     const res = await fetch('/api/pipeline/approve-spot-check', {
       method: 'POST',
-      body: JSON.stringify({ reelId: reel.id, opMinutes }),
+      body: JSON.stringify({ reelId: reel.id, reviewedRevision: approval?.revision, opMinutes }),
       headers: { 'Content-Type': 'application/json' },
     })
     if (!res.ok) {
       setLoading(null)
       setError(await failMessage(res, 'Could not approve this reel.'))
+      // Refused because the reel changed: reload what's current so the screen shows why.
+      if (res.status === 409) router.refresh()
       return
     }
     setLoading(null)
@@ -1253,6 +1257,7 @@ export function StoryboardEditor({
           musicName={musicTrackLabel}
           costCents={reel.costCents}
           qa={renderQa}
+          approvalBlockedReason={approval ? approval.blockedReason : 'Reload the page to approve this reel.'}
           scheduledAt={reel.scheduledAt ?? null}
           metricsViews={reel.metricsViews}
           postMeta={postMeta}

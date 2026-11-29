@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, scenes, assets, channels, reels } from '@reels/db'
+import { getDb, scenes, assets, channels, reels, withRenderInputsChange } from '@reels/db'
 import { eq, and, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { requireReelOwner, callerMayUseStorageKey, reelIdFromKey } from '@/lib/api-access'
@@ -33,21 +33,23 @@ export async function POST(req: NextRequest) {
   const channel = reel ? await db.query.channels.findFirst({ where: eq(channels.id, reel.channelId) }) : null
   if (!reel || !scene || !channel) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const [asset] = await db.insert(assets).values({
-    reelId, channelId: channel.id, kind: 'image', storageKey: key, provider: 'upload', costCents: 0,
-    meta: { uploaded: true, uploadedByUserId: gate.id },
-  }).returning()
+  await withRenderInputsChange(reelId, async () => {
+    const [asset] = await db.insert(assets).values({
+      reelId, channelId: channel.id, kind: 'image', storageKey: key, provider: 'upload', costCents: 0,
+      meta: { uploaded: true, uploadedByUserId: gate.id },
+    }).returning()
 
-  await db.update(scenes)
-    // An operator upload has no verified external provenance payload. Clear any stale archival origin from
-    // the previous image rather than crediting/disclosing the replacement as that old source.
-    .set({ imageAssetId: asset!.id, imageOrigin: null, tier: 'still' }) // a swapped still invalidates motion
-    .where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
+    await db.update(scenes)
+      // An operator upload has no verified external provenance payload. Clear any stale archival origin from
+      // the previous image rather than crediting/disclosing the replacement as that old source.
+      .set({ imageAssetId: asset!.id, imageOrigin: null, tier: 'still' }) // a swapped still invalidates motion
+      .where(and(eq(scenes.reelId, reelId), eq(scenes.idx, sceneIdx)))
 
-  // Drop this scene's stale video (it was animated off the old image).
-  const vids = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
-  const stale = vids.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
-  if (stale.length) await db.delete(assets).where(inArray(assets.id, stale))
+    // Drop this scene's stale video (it was animated off the old image).
+    const vids = await db.query.assets.findMany({ where: and(eq(assets.reelId, reelId), eq(assets.kind, 'video')) })
+    const stale = vids.filter((a) => (a.meta as Record<string, unknown>)['sceneIdx'] === sceneIdx).map((a) => a.id)
+    if (stale.length) await db.delete(assets).where(inArray(assets.id, stale))
+  })
 
   return NextResponse.json({ ok: true, storageKey: key })
 }

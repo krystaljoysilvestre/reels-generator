@@ -46,7 +46,7 @@ describe('publishing destination records', () => {
     const html = renderToStaticMarkup(React.createElement(ReelReady, {
       reelId: 'reel', channelId: 'channel', status: 'published', title: 'A finished story', renderUrl: null, coverUrl: null,
       sceneCount: 2, estSecs: 30, timedSecs: 30, voiceName: 'Narrator', musicName: 'None', costCents: 0,
-      qa: null, scheduledAt: null, metricsViews: null, postMeta: null, onBack: vi.fn(), onRerender: vi.fn(), onApprove: vi.fn(),
+      qa: null, approvalBlockedReason: null, scheduledAt: null, metricsViews: null, postMeta: null, onBack: vi.fn(), onRerender: vi.fn(), onApprove: vi.fn(),
       loading: null, error: null, coverPicker: null, publishTools: null, destinations: [destination()], historicalPublications: [], hasSubtitles: false,
     }))
     expect(html).toContain('Ready to post')

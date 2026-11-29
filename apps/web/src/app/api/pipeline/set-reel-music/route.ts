@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getDb, reels } from '@reels/db'
+import { getDb, reels, withRenderInputsChange } from '@reels/db'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { requireReelOwner, callerMayUseStorageKey } from '@/lib/api-access'
@@ -26,9 +26,9 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb()
-  await db
+  await withRenderInputsChange(parsed.data.reelId, () => db
     .update(reels)
     .set({ musicUploadKey: parsed.data.key, updatedAt: new Date() })
-    .where(eq(reels.id, parsed.data.reelId))
+    .where(eq(reels.id, parsed.data.reelId)))
   return NextResponse.json({ ok: true })
 }
