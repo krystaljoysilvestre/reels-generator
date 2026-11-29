@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { coverStorageKey } from '@reels/core'
 import { assets, channels, getDb, publications, recordPublication, reels, users } from '@reels/db'
 import type * as Database from '@reels/db'
 
-const mocks = vi.hoisted(() => ({ upload: vi.fn(), download: vi.fn(), truth: vi.fn(), connectionError: vi.fn() }))
+const mocks = vi.hoisted(() => ({ upload: vi.fn(), download: vi.fn(), truth: vi.fn(), connectionError: vi.fn(), enqueue: vi.fn() }))
 vi.mock('@reels/db', async () => ({
   ...await vi.importActual<typeof Database>('@reels/db'),
   assertVisualTruthReady: mocks.truth, markConnectionError: mocks.connectionError,
@@ -12,9 +13,9 @@ vi.mock('@reels/db', async () => ({
 vi.mock('@reels/providers', () => ({
   uploadToYouTube: mocks.upload, downloadBuffer: mocks.download, toElevenLabsLang: () => 'en', listVoices: vi.fn(),
 }))
-vi.mock('@reels/queue', () => ({ enqueueStep: vi.fn(), makeQueue: vi.fn(), QUEUE: { SCHEDULER: 'scheduler' } }))
+vi.mock('@reels/queue', () => ({ enqueueStep: mocks.enqueue, makeQueue: vi.fn(), QUEUE: { SCHEDULER: 'scheduler' } }))
 vi.mock('./pipeline/harness.js', () => ({ setReelStatus: vi.fn() }))
-import { autoPublishYouTube } from './pipeline/auto-gate.js'
+import { CoverNotReadyError, autoPublishYouTube } from './pipeline/auto-gate.js'
 import { runPublishPromote } from './publish-promote.js'
 
 const TEST_DATABASE_URL = process.env['TEST_DATABASE_URL']
@@ -89,6 +90,20 @@ describe.skipIf(!TEST_DATABASE_URL)('publication aggregation across worker uploa
     await autoPublishYouTube(reelId, null, auth)
     expect(mocks.upload).not.toHaveBeenCalled()
     expect((await state()).posts).toHaveLength(0)
+  })
+
+  // Cover readiness (specs/approval-readiness.md): auto-publish ships only the cover the creator last saved.
+  it('does not upload a cover still showing old words, and asks for a rebuild', async () => {
+    await getDb().update(reels).set({ postMeta: { v: 1, title: 'The Title', thumbnailText: 'NEW WORDS' } }).where(eq(reels.id, reelId))
+    await getDb().insert(assets).values({ reelId, kind: 'image', provider: 'local', storageKey: coverStorageKey(reelId), meta: { role: 'thumbnail', title: 'OLD WORDS' } })
+    await expect(autoPublishYouTube(reelId, null, auth)).rejects.toBeInstanceOf(CoverNotReadyError)
+    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.enqueue).toHaveBeenCalledWith({ reelId, stepName: 'compose_cover' })
+    expect((await state()).reel.status).toBe('approved')
+    await getDb().update(assets).set({ meta: { role: 'thumbnail', title: 'NEW WORDS' } })
+      .where(and(eq(assets.reelId, reelId), eq(assets.storageKey, coverStorageKey(reelId))))
+    await autoPublishYouTube(reelId, null, auth)
+    expect(mocks.upload).toHaveBeenCalledOnce()
   })
 
   it('keeps visual-truth failures ahead of every provider call', async () => {

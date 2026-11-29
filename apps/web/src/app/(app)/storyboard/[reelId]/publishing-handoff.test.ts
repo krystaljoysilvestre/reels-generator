@@ -46,7 +46,7 @@ describe('publishing destination records', () => {
     const html = renderToStaticMarkup(React.createElement(ReelReady, {
       reelId: 'reel', channelId: 'channel', status: 'published', title: 'A finished story', renderUrl: null, coverUrl: null,
       sceneCount: 2, estSecs: 30, timedSecs: 30, voiceName: 'Narrator', musicName: 'None', costCents: 0,
-      qa: null, approvalBlockedReason: null, scheduledAt: null, metricsViews: null, postMeta: null, onBack: vi.fn(), onRerender: vi.fn(), onApprove: vi.fn(),
+      qa: null, approvalBlockedReason: null, coverBlockedReason: null, scheduledAt: null, metricsViews: null, postMeta: null, onBack: vi.fn(), onRerender: vi.fn(), onApprove: vi.fn(),
       loading: null, error: null, coverPicker: null, publishTools: null, destinations: [destination()], historicalPublications: [], hasSubtitles: false,
     }))
     expect(html).toContain('Ready to post')
@@ -161,5 +161,37 @@ describe('publishing files and caption', () => {
     const error = new Error('Cancelled'); error.name = 'AbortError'
     expect(isShareCancellation(error)).toBe(true)
     expect(isShareCancellation(new Error('Unavailable'))).toBe(false)
+  })
+})
+
+// Cover readiness (specs/approval-readiness.md): every control that ships the cover waits for it.
+describe('a cover that is still being rebuilt', () => {
+  const reason = 'Your cover is still updating with your latest changes. Try again in a moment.'
+
+  it('holds back the cover and post package downloads, and says why', () => {
+    const html = renderToStaticMarkup(React.createElement(PublishingDownloads, {
+      reelId: 'reel', renderUrl: '/api/asset?key=reels%2Freel%2Ffinal.mp4', coverUrl: '/api/asset?key=reels%2Freel%2Fthumbnail.jpg', hasSubtitles: false, coverBlockedReason: reason,
+    }))
+    expect(html).not.toContain('export-post-package')
+    expect(html).not.toContain('thumbnail.jpg')
+    expect(html).toContain('Download video')
+    expect(html).toContain(reason)
+  })
+
+  it('offers both downloads once the cover is current', () => {
+    const html = renderToStaticMarkup(React.createElement(PublishingDownloads, {
+      reelId: 'reel', renderUrl: '/api/asset?key=reels%2Freel%2Ffinal.mp4', coverUrl: '/api/asset?key=reels%2Freel%2Fthumbnail.jpg', hasSubtitles: false, coverBlockedReason: null,
+    }))
+    expect(html).toContain('export-post-package')
+    expect(html).toContain('thumbnail.jpg')
+  })
+
+  it('disables the YouTube upload with the reason', () => {
+    const html = renderToStaticMarkup(React.createElement(DestinationRow, {
+      reelId: 'reel', channelId: 'channel', destination: destination({ connected: true }), coverBlockedReason: reason,
+    }))
+    const button = html.match(/<button[^>]*>(?:(?!<\/button>).)*Upload to YouTube/s)?.[0] ?? ''
+    expect(button).toContain('disabled')
+    expect(button).toContain(reason)
   })
 })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PostMetaSchema, thumbnailOverlay } from './post-meta.js'
 
 // The reel's COVER selection — which frame the cover is built from, who chose it, and the ranked
 // shortlist behind the recommendation. Persisted on `reels.cover` (migration 0058).
@@ -42,4 +43,49 @@ export type ReelCover = z.infer<typeof ReelCoverSchema>
 export function coverIsCreatorChosen(cover: unknown): boolean {
   const parsed = ReelCoverSchema.safeParse(cover)
   return parsed.success && parsed.data.source === 'creator'
+}
+
+// ── Cover readiness (specs/approval-readiness.md, "Cover readiness") ─────────────────────────────────
+// Publishing ships the cover file as it is at that moment. The cover is rebuilt off to the side
+// (compose_cover) whenever the creator changes its words or frame, so for a few seconds, or for good if a
+// rebuild failed, the file can show what the creator has already replaced. A cover is current only when it
+// was built from today's words and, if one was picked, today's frame. Every cover file records both, so
+// nothing else needs tracking.
+
+/** Every reel's cover lives at this one key, upserted in place on each rebuild. */
+export const coverStorageKey = (reelId: string) => `reels/${reelId}/thumbnail.jpg`
+
+export type CoverBlocker = 'cover_missing' | 'cover_out_of_date'
+
+export const COVER_BLOCKER_MESSAGES: Record<CoverBlocker, string> = {
+  cover_missing: 'Your cover is still being made. Try again in a moment.',
+  cover_out_of_date: 'Your cover is still updating with your latest changes. Try again in a moment.',
+}
+
+export interface CoverFacts {
+  /** reels.post_meta, unparsed. */
+  postMeta: unknown
+  /** reels.cover, unparsed. */
+  cover: unknown
+  /** What the cover file was built from (its asset's meta), or null if there is no cover file. */
+  built: { words: unknown; frameAssetId: unknown } | null
+}
+
+export type CoverReadiness = { ready: true } | { ready: false; blocker: CoverBlocker; message: string }
+
+const blockedCover = (blocker: CoverBlocker): CoverReadiness => ({ ready: false, blocker, message: COVER_BLOCKER_MESSAGES[blocker] })
+
+/** Can this reel's cover be published as it is? */
+export function coverReadiness({ postMeta, cover, built }: CoverFacts): CoverReadiness {
+  // No cover words means no cover is made (composeCover returns null), and the platform picks a frame.
+  const meta = PostMetaSchema.safeParse(postMeta)
+  const words = meta.success ? thumbnailOverlay(meta.data) : ''
+  if (!words) return { ready: true }
+
+  if (!built) return blockedCover('cover_missing')
+  if (built.words !== words) return blockedCover('cover_out_of_date')
+  // No saved pick: the cover falls back to the hero frame, which only a re-render changes.
+  const picked = ReelCoverSchema.safeParse(cover)
+  if (picked.success && built.frameAssetId !== picked.data.frameAssetId) return blockedCover('cover_out_of_date')
+  return { ready: true }
 }

@@ -2,12 +2,13 @@
 // Downloaded from the dashboard for manual posting (Phase 1).
 import type { NextRequest} from 'next/server';
 import { NextResponse } from 'next/server'
-import { getDb, reels, assets, scenes, channels } from '@reels/db'
+import { getDb, reels, assets, scenes, channels, loadCoverReadiness } from '@reels/db'
 import { eq, and, asc } from 'drizzle-orm'
 import { downloadBuffer, checkRateLimit } from '@reels/providers'
 import { PostingRulesSchema, nextPublishSlot, resolvePublishSlots, resolvePublishDays, resolveSidecarSrt } from '@reels/core'
 import { requireReelOwner } from '@/lib/api-access'
 import { publishingCopy } from '@/lib/publishing-copy'
+import { requestCoverRebuild } from '@/lib/cover-rebuild'
 
 // Minimal ZIP builder without native deps (zip is just stored entries)
 function buildZip(files: Array<{ name: string; data: Buffer }>): Buffer {
@@ -106,12 +107,19 @@ export async function GET(req: NextRequest) {
   const renderAsset = reelAssets.find((a) => a.kind === 'render')
   if (!renderAsset) return NextResponse.json({ error: 'No render yet' }, { status: 400 })
 
+  // The package is how a creator posts by hand, so it carries the same cover check as the YouTube upload
+  // (specs/approval-readiness.md, "Cover readiness"). The refusal asks for a rebuild.
+  const coverReady = await loadCoverReadiness(reelId)
+  if (coverReady && !coverReady.ready) {
+    await requestCoverRebuild(reelId, 'post-package')
+    return NextResponse.json({ error: coverReady.message, blocker: coverReady.blocker }, { status: 409 })
+  }
+
   // Download the render
   const videoBuf = await downloadBuffer(renderAsset.storageKey)
 
-  // Thumbnail: prefer the composited one (hero frame + title, made at render); else fall back to the
-  // first hero scene's raw still, else the opening frame. Best-effort — a reel with no scene images
-  // still exports.
+  // Thumbnail: the composited cover (checked current above); a reel with no cover words falls back to the
+  // first hero scene's raw still, else the opening frame. A reel with no scene images still exports.
   let thumb: { name: string; data: Buffer } | null = null
   try {
     const composited = reelAssets.find(

@@ -1,5 +1,5 @@
 import { eq, and, gt, isNotNull } from 'drizzle-orm'
-import { getDb, reels, channels, stories, assets, publications, pipelineSteps, sceneImageOrigins, resolveYouTubeAuth, markConnectionError, assertVisualTruthReady, recordPublication, renderChainStartFields, approveReel } from '@reels/db'
+import { getDb, reels, channels, stories, assets, publications, pipelineSteps, sceneImageOrigins, resolveYouTubeAuth, markConnectionError, assertVisualTruthReady, loadCoverReadiness, recordPublication, renderChainStartFields, approveReel } from '@reels/db'
 import { enqueueStep } from '@reels/queue'
 import { listVoices, downloadBuffer, uploadToYouTube, toElevenLabsLang, type YouTubeAuth } from '@reels/providers'
 import { PostingRulesSchema, publicationPlatformsForTargets, canTransition, PostMetaSchema, formatPostCaption, formatImageCredits, StoryBibleSchema, matchNarratorVoice, nextPublishSlot, resolvePublishSlots, resolvePublishDays, resolveSidecarSrt, type PostingRules, type ChannelVoice, type NarratorVoice } from '@reels/core'
@@ -144,6 +144,13 @@ export async function autoCrossGate(stepName: string, reelId: string): Promise<v
             : `[auto] ${reelId.slice(0, 8)} approved → published on YouTube`,
         )
       } catch (err) {
+        if (err instanceof CoverNotReadyError) {
+          console.warn(`[auto] ${reelId.slice(0, 8)} not uploaded: cover not ready (${err.blocker}) — left approved`)
+          await db.update(reels)
+            .set({ alertNote: 'Your cover wasn’t ready, so this reel wasn’t uploaded. Upload it from the reel once the cover shows.', updatedAt: new Date() })
+            .where(eq(reels.id, reelId))
+          return
+        }
         console.warn(`[auto] ${reelId.slice(0, 8)} YouTube upload failed: ${err instanceof Error ? err.message : String(err)}`)
         await db.update(reels)
           .set({ alertNote: 'The YouTube upload didn’t go through — post this one manually.', updatedAt: new Date() })
@@ -181,6 +188,12 @@ async function nextFreeChannelSlot(channelId: string, rules: PostingRules): Prom
 // Upload one approved reel to YouTube and record it (worker twin of /api/pipeline/publish-youtube).
 // With a slot, YouTube holds the video private and publishes it itself at that instant — so the
 // schedule doesn't depend on this worker being alive later.
+export class CoverNotReadyError extends Error {
+  constructor(readonly blocker: string) {
+    super(`cover not ready: ${blocker}`)
+  }
+}
+
 export async function autoPublishYouTube(reelId: string, slot: Date | null, auth: YouTubeAuth): Promise<void> {
   const db = getDb()
   await assertVisualTruthReady(reelId)
@@ -213,8 +226,21 @@ export async function autoPublishYouTube(reelId: string, slot: Date | null, auth
   const description = imageCredits ? `${baseDescription}\n\n${imageCredits}` : baseDescription
   const tags = meta.success ? meta.data.hashtags.map((h) => h.replace(/^#/, '')) : []
 
+  // Same cover check as the manual route (specs/approval-readiness.md, "Cover readiness"). The render step
+  // builds the cover just before this runs, so a refusal means the build failed or the creator changed
+  // the words mid-render. Ask for a rebuild; the creator uploads from the reel once it shows.
+  const coverReady = await loadCoverReadiness(reelId)
+  if (coverReady && !coverReady.ready) {
+    try {
+      await enqueueStep({ reelId, stepName: 'compose_cover' })
+    } catch (err) {
+      console.warn(`[auto] ${reelId.slice(0, 8)} cover rebuild not queued: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    throw new CoverNotReadyError(coverReady.blocker)
+  }
+
   const video = await downloadBuffer(renderAsset.storageKey)
-  // Composited thumbnail (hero frame + title, made at render) — best-effort custom thumbnail.
+  // The composited cover, checked current above.
   const thumbAsset = await db.query.assets.findFirst({
     where: and(eq(assets.reelId, reelId), eq(assets.storageKey, `reels/${reelId}/thumbnail.jpg`)),
   })

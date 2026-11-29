@@ -190,7 +190,7 @@ export function PostCaptionButton({ reelId, triggerClass = 'btn-secondary', trig
 
 // Uploads the approved reel to the connected YouTube channel (title/caption/AI label included).
 // Rendered only when the YOUTUBE_* keys are configured.
-export function PostToYouTubeButton({ reelId, triggerClass = 'btn-accent' }: { reelId: string; triggerClass?: string }) {
+export function PostToYouTubeButton({ reelId, triggerClass = 'btn-accent', disabledReason = null }: { reelId: string; triggerClass?: string; disabledReason?: string | null }) {
   const { toast } = useToast()
   const router = useRouter()
   const [posting, setPosting] = useState(false)
@@ -212,7 +212,7 @@ export function PostToYouTubeButton({ reelId, triggerClass = 'btn-accent' }: { r
   }
 
   return (
-    <button type="button" onClick={() => void post()} disabled={posting} className={triggerClass} title="Upload this reel to your YouTube channel">
+    <button type="button" onClick={() => void post()} disabled={posting || Boolean(disabledReason)} className={triggerClass} title={disabledReason ?? 'Upload this reel to your YouTube channel'}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
         <path d="M23 12s0-3.85-.49-5.7a3 3 0 0 0-2.11-2.11C18.55 3.7 12 3.7 12 3.7s-6.55 0-8.4.49A3 3 0 0 0 1.49 6.3C1 8.15 1 12 1 12s0 3.85.49 5.7a3 3 0 0 0 2.11 2.11c1.85.49 8.4.49 8.4.49s6.55 0 8.4-.49a3 3 0 0 0 2.11-2.11C23 15.85 23 12 23 12ZM9.75 15.5v-7L15.5 12l-5.75 3.5Z" />
       </svg>

@@ -22,35 +22,31 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 **Live (verified in production)**
 
-- The worker runs `db362bf` (PR #52: paid spend is kept when video QA or an SFX upload fails), deployed 2026-11-29
-  07:58 UTC with founder approval via `scripts/deploy-railway.sh worker` from a clean worktree (Railway deployment
-  `cbaa0529`; boot log `build=db362bf (source=stamp)`). The web was deliberately not redeployed: no web code changed
-  since `da45cf6`. No migrations; the worker was idle beforehand and its restart spent nothing. The new failure path
-  was not exercised live (it needs a paid run). Worker rollback target: `da45cf6`. `/api/health` returned
-  `{"ok":true,"build":"da45cf6","buildSource":"stamp","workerBuild":"db362bf","workerBuildSource":"stamp"}`, rechecked
-  2026-11-29 09:30 UTC.
-- Web and worker ran `da45cf6`, deployed 2026-11-29 with founder approval via `scripts/deploy-railway.sh all` from a
-  clean worktree at that commit (web `39966810`, worker `e251db16`; no migrations since `8c7898e` and no new
-  configuration; worker idle beforehand). CI passed on `da45cf6`
-  ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46218591070)).
-  `https://app.kendrix.io/api/health` returned
-  `{"ok":true,"build":"da45cf6","buildSource":"stamp","workerBuild":"da45cf6","workerBuildSource":"stamp"}` at
-  04:18 UTC, and the worker logged `build=da45cf6 (source=stamp)`. The release carries PR #48: rate limits no longer
-  hang when Redis is down (sign-up, sign-in and account-email requests count per process instead; provider calls
-  skip the shared cap). Live check: an empty `POST /api/register` passed the limiter and returned 400 in 0.19s,
-  and `/signin` returned 200. The Redis-down path itself was proven only locally (unit tests plus the local staging
-  stand-in), not by taking production Redis down. Rollback target: `8c7898e`; Railway lists the previous
-  deployments as removed, so redeploy it from a clean checkout with the same script.
-- `main` is `db362bf`: PR #51 (hero fixes, `dfd5d51`) and PR #52 (cost kept on video-QA and SFX-upload failure,
-  `db362bf`) on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
+- Web and worker run `fc96080` (PR #53, approval readiness #29), deployed 2026-11-29 ~11:15 UTC with founder approval
+  via `scripts/deploy-railway.sh all` from a clean worktree at that commit (web `cd4362c6`, worker `f3a6c038`). CI
+  passed on `fc96080` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46249913952)).
+  The web pre-deploy applied migration `0069_approval_readiness` (additive). A read-only production query confirmed
+  the backfill, and all 3 reels waiting at spot-check stayed approvable. No new configuration; the worker was idle
+  beforehand. `/api/health` returned
+  `{"ok":true,"build":"fc96080","buildSource":"stamp","workerBuild":"fc96080","workerBuildSource":"stamp"}` at
+  11:15 UTC. The worker logged `build=fc96080 (source=stamp)`, and `/signin` returned 200.
+  Not exercised live: a creator approving, or being refused after an edit. Signed-out probes get 401 from middleware,
+  and a signed-in check would change a real reel. Evidence record on
+  [#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7255249182). Rollback: web
+  `da45cf6`, worker `db362bf` via the same script. `0069` stays; the old code tolerates its columns.
+- Earlier the same day: `da45cf6` on both services (PR #48, Redis-down rate limits; web `39966810`), then the worker
+  alone on `db362bf` (PR #52, paid spend kept when video QA or an SFX upload fails; `cbaa0529`).
+- `main` is `fc96080`: PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
+  (cost kept on video-QA and SFX-upload failure, `db362bf`), on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
   2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
   `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
   `67bfbdc`), PR #44 (bundled studio fonts, `be0ca18`), PR #45 (320px wrapping fix, `187b870`), PR #41 (worker build
   reporting, `f5f720b`), PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of
   `ac7a481`. #49 and #50 are docs only and #51 is landing only, so none needs a Studio redeploy.
-- Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs
-  `dfd5d51` (#51, `dpl_CnrKqm67CJUMNg18xeCDYyR9N8uV`, live 07:22 UTC), per `vercel inspect https://kendrix.io`,
-  rechecked 2026-11-29 09:30 UTC. #51 fixed two hero layout faults (the K logo overlapping the hero buttons below
+- Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs the
+  `fc96080` rebuild (`dpl_DSeVzp6Q7VT1DUp38aYZMfuc4j58`, 09:57 UTC; #53 touched `specs/` and `ROADMAP.md`, no landing
+  code), per `vercel inspect https://kendrix.io` at 12:00 UTC. Before that it ran `dfd5d51`
+  (#51, `dpl_CnrKqm67CJUMNg18xeCDYyR9N8uV`). #51 fixed two hero layout faults (the K logo overlapping the hero buttons below
   1024px, and "finished reel" indented when it wraps); after deploy the page was checked at 320–1440px with no
   horizontal scroll. Vercel skipped #52 as "Not affected". Rollback target: `dpl_8QERhtQpzpicyYELbFLh5eyrqswj`
   (`cd13d16`). Vercel skips a merge as "Not affected" only when every changed file is in a workspace package the landing
@@ -120,9 +116,13 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
    ticking of 2 and 4; rollback never exercised. Open decision: whether to add ffmpeg to CI.
 
 4. **[#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29)**: approval only of the current, checked
-   output the creator reviewed. Built in the PR that carries this update (`specs/approval-readiness.md`, migration
-   `0069`); verified locally against PostgreSQL, not deployed. Deploying needs web and worker together. Follow-up:
-   a cover still being built should block publishing (decided 2026-11-29: it does not block approval).
+   output the creator reviewed. **Live since 2026-11-29** (PR #53, `fc96080`, `specs/approval-readiness.md`). All five
+   criteria are ticked with evidence; the issue stays open for the founder to close. The creator path is to be proven
+   live in the fresh creator acceptance lap.
+   Follow-up, in the PR that carries this update: a cover that doesn't match the current words or the picked frame
+   blocks publishing. That covers the YouTube upload, auto-publish and the post package. Founder decisions
+   2026-11-29: a missing cover blocks too, and the zip is included. Verified locally against PostgreSQL, not
+   deployed; it needs web and worker, with no migration.
 
 Other open issues are not in the current priorities:
 [#27](https://github.com/krystaljoysilvestre/reels-generator/issues/27) (cost accounting: PR #52 closed two

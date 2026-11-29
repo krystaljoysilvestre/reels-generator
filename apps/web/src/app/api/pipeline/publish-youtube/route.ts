@@ -1,10 +1,11 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { eq, and } from 'drizzle-orm'
-import { getDb, reels, channels, assets, publications, sceneImageOrigins, resolveYouTubeAuth, markConnectionError, visualTruthBlockers, recordPublication, publicationResponse, PublicationStateError } from '@reels/db'
+import { getDb, reels, channels, assets, publications, sceneImageOrigins, resolveYouTubeAuth, markConnectionError, visualTruthBlockers, loadCoverReadiness, recordPublication, publicationResponse, PublicationStateError } from '@reels/db'
 import { transition, canTransition, publicationPlatformsForTargets, PostMetaSchema, formatPostCaption, formatImageCredits, StoryBibleSchema, resolveSidecarSrt } from '@reels/core'
 import { downloadBuffer, uploadToYouTube, toElevenLabsLang } from '@reels/providers'
 import { requireReelOwner } from '@/lib/api-access'
+import { requestCoverRebuild } from '@/lib/cover-rebuild'
 import { z } from 'zod'
 
 const RequestSchema = z.object({ reelId: z.string().uuid() })
@@ -52,6 +53,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Cannot publish a reel in '${reel.status}'` }, { status: 409 })
   }
 
+  // Publish the cover the creator last saved, never one still being rebuilt (specs/approval-readiness.md,
+  // "Cover readiness"). The refusal asks for a rebuild, so trying again shortly succeeds.
+  const coverReady = await loadCoverReadiness(reelId)
+  if (coverReady && !coverReady.ready) {
+    await requestCoverRebuild(reelId, 'publishing')
+    return NextResponse.json({ error: coverReady.message, blocker: coverReady.blocker }, { status: 409 })
+  }
+
   const auth = await resolveYouTubeAuth(reel.channelId)
   if (!auth) {
     return NextResponse.json({ error: 'Connect this channel to YouTube first.' }, { status: 409 })
@@ -73,7 +82,7 @@ export async function POST(req: NextRequest) {
   const tags = meta.success ? meta.data.hashtags.map((h) => h.replace(/^#/, '')) : []
 
   const video = await downloadBuffer(renderAsset.storageKey)
-  // Composited thumbnail (hero frame + title, made at render) — best-effort custom thumbnail.
+  // The composited cover, checked current above.
   const thumbAsset = await db.query.assets.findFirst({
     where: and(eq(assets.reelId, reelId), eq(assets.storageKey, `reels/${reelId}/thumbnail.jpg`)),
   })

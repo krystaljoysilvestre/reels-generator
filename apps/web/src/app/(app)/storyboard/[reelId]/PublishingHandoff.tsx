@@ -9,11 +9,12 @@ import {
   type PublishDestination, type SavedPublication,
 } from './publishing-handoff'
 
-export function PublishingHandoff({ reelId, channelId, destinations, history }: {
+export function PublishingHandoff({ reelId, channelId, destinations, history, coverBlockedReason = null }: {
   reelId: string
   channelId: string
   destinations: PublishDestination[]
   history: SavedPublication[]
+  coverBlockedReason?: string | null
 }) {
   const done = destinations.filter((destination) => destination.publication?.status === 'published').length
   return (
@@ -22,7 +23,7 @@ export function PublishingHandoff({ reelId, channelId, destinations, history }: 
       <p className="mt-1 text-xs leading-relaxed text-night-body">Download your video and copy the caption. Post in each platform, then record it here.</p>
       {destinations.length > 0 && <p className="mt-2 text-xs text-night-muted">{done} of {destinations.length} destinations recorded</p>}
       <div className="mt-3 divide-y divide-night-seam">
-        {destinations.map((destination) => <DestinationRow key={destination.platform} reelId={reelId} channelId={channelId} destination={destination} />)}
+        {destinations.map((destination) => <DestinationRow key={destination.platform} reelId={reelId} channelId={channelId} destination={destination} coverBlockedReason={coverBlockedReason} />)}
       </div>
       <p className="mt-3 text-xs leading-relaxed text-night-muted">Posting somewhere else? Use the same video and caption in your platform app.</p>
       <p className="mt-2 text-[11px] leading-relaxed text-night-muted">These records track your progress. Kendrix does not check whether a post is public.</p>
@@ -55,7 +56,7 @@ function PublicationRecord({ publication }: { publication: SavedPublication | nu
   )
 }
 
-export function DestinationRow({ reelId, channelId, destination }: { reelId: string; channelId: string; destination: PublishDestination }) {
+export function DestinationRow({ reelId, channelId, destination, coverBlockedReason = null }: { reelId: string; channelId: string; destination: PublishDestination; coverBlockedReason?: string | null }) {
   const router = useRouter()
   const { toast } = useToast()
   const [publication, setPublication] = useState(destination.publication)
@@ -107,7 +108,7 @@ export function DestinationRow({ reelId, channelId, destination }: { reelId: str
             <button type="submit" disabled={saving} className="btn-dark text-xs">{saving ? 'Saving…' : posted ? 'Save link' : 'I’ve posted this'}</button>
           )}
           {destination.platform === 'yt' && !posted && !hasUpload && (
-            destination.connected ? <PostToYouTubeButton reelId={reelId} triggerClass="btn-dark text-xs" />
+            destination.connected ? <PostToYouTubeButton reelId={reelId} triggerClass="btn-dark text-xs" disabledReason={coverBlockedReason} />
               : <a href={`/channel/${channelId}/settings`} className="self-center text-[11px] text-night-lilac underline underline-offset-2">Connect for optional upload</a>
           )}
         </div>
@@ -118,15 +119,18 @@ export function DestinationRow({ reelId, channelId, destination }: { reelId: str
   )
 }
 
-export function PublishingDownloads({ reelId, renderUrl, coverUrl, hasSubtitles }: { reelId: string; renderUrl: string | null; coverUrl: string | null; hasSubtitles: boolean }) {
+export function PublishingDownloads({ reelId, renderUrl, coverUrl, hasSubtitles, coverBlockedReason = null }: { reelId: string; renderUrl: string | null; coverUrl: string | null; hasSubtitles: boolean; coverBlockedReason?: string | null }) {
+  // A cover still being rebuilt shows the words the creator replaced, so the downloads that carry it wait.
+  const waiting = (label: string) => <button type="button" disabled className="btn-dark min-w-0 whitespace-normal text-xs">{label}</button>
   return (
     <div>
       <div className="grid grid-cols-2 gap-2">
         {renderUrl && <a href={attachmentUrl(renderUrl)} className="btn-primary min-w-0 whitespace-normal text-xs" download>Download video</a>}
-        {coverUrl && <a href={attachmentUrl(coverUrl)} className="btn-dark min-w-0 whitespace-normal text-xs" download>Download cover</a>}
+        {coverUrl && (coverBlockedReason ? waiting('Download cover') : <a href={attachmentUrl(coverUrl)} className="btn-dark min-w-0 whitespace-normal text-xs" download>Download cover</a>)}
         {hasSubtitles && <a href={`/api/pipeline/export-subtitles?reelId=${reelId}`} className="btn-dark min-w-0 whitespace-normal text-xs" download>Download subtitles</a>}
-        {renderUrl && <a href={`/api/pipeline/export-post-package?reelId=${reelId}`} className="btn-dark min-w-0 whitespace-normal text-xs" download>Post package</a>}
+        {renderUrl && (coverBlockedReason ? waiting('Post package') : <a href={`/api/pipeline/export-post-package?reelId=${reelId}`} className="btn-dark min-w-0 whitespace-normal text-xs" download>Post package</a>)}
       </div>
+      {coverBlockedReason && <p role="status" className="mt-2 text-xs leading-relaxed text-night-muted">{coverBlockedReason}</p>}
       {renderUrl && <ShareVideoButton key={renderUrl} reelId={reelId} renderUrl={renderUrl} />}
     </div>
   )

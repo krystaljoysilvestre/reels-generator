@@ -2,7 +2,7 @@ import { getDb, reels, assets, channels, pipelineSteps, publications, platformCo
 import { and, desc, eq } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
 import { assertReelAccess } from '@/lib/access'
-import { approvalReadiness, type ChannelVoice, type VoiceSettings, moodToVoiceSettings, ToneConfigSchema, AudioPacksSchema, OperatorSfxSchema, PostMetaSchema, ReelCoverSchema, CaptionStyleSchema, TimingsSchema, channelPlatformPreset, PRESET_BEDS, publicationPlatformForTarget, publicationPlatformsForTargets, resolveSidecarSrt } from '@reels/core'
+import { approvalReadiness, coverReadiness, coverStorageKey, type ChannelVoice, type VoiceSettings, moodToVoiceSettings, ToneConfigSchema, AudioPacksSchema, OperatorSfxSchema, PostMetaSchema, ReelCoverSchema, CaptionStyleSchema, TimingsSchema, channelPlatformPreset, PRESET_BEDS, publicationPlatformForTarget, publicationPlatformsForTargets, resolveSidecarSrt } from '@reels/core'
 import { channelMood, MOOD_TINT } from '@/lib/pipeline-phases'
 import { StoryboardEditor } from './StoryboardEditor'
 import { reelMetadata } from '@/lib/page-metadata'
@@ -151,6 +151,17 @@ export default async function StoryboardPage({ params }: { params: Promise<{ ree
       }
     : null
 
+  // Cover readiness (specs/approval-readiness.md): the same rule every publishing path enforces, so the
+  // post buttons can say why they're waiting instead of failing on click.
+  const builtCover = reelAssets.find((a) => a.storageKey === coverStorageKey(reel.id))
+  const builtCoverMeta = (builtCover?.meta ?? null) as { title?: unknown; frameAssetId?: unknown } | null
+  const coverReady = coverReadiness({
+    postMeta: reel.postMeta,
+    cover: reel.cover,
+    built: builtCover ? { words: builtCoverMeta?.title, frameAssetId: builtCoverMeta?.frameAssetId } : null,
+  })
+  const coverBlockedReason = coverReady.ready ? null : coverReady.message
+
   const parsedMeta = PostMetaSchema.safeParse(reel.postMeta)
   const packaging = parsedMeta.success || coverAsset
     ? {
@@ -276,6 +287,7 @@ export default async function StoryboardPage({ params }: { params: Promise<{ ree
       postMeta={parsedMeta.success ? parsedMeta.data : null}
       renderQa={renderQa}
       approval={approval}
+      coverBlockedReason={coverBlockedReason}
       // The reel's real output size, named on the render ledger's "Rendering the final cut" row.
       renderSize={coverPreset ? `${coverPreset.width}×${coverPreset.height}` : '1080×1920'}
       captionStyle={CaptionStyleSchema.parse(channel?.captionStyle ?? {})}
