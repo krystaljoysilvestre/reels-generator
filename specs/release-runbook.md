@@ -13,18 +13,24 @@ file says so. Architecture and history stay in `specs/phase0-deployment.md`; sig
 | Studio web (`app.kendrix.io`) | Railway `web`, Singapore | **Manual only**: `scripts/deploy-railway.sh web` or `all` | `deploy/railway/Dockerfile.web`, uploaded from the local working tree | Railway service has no repo source (`source.repo: null`), so no push deploys it |
 | Worker | Railway `worker`, Singapore, private | **Manual only**: `scripts/deploy-railway.sh worker` or `all` | `deploy/railway/Dockerfile.worker`, uploaded from the local working tree | Same: no repo source |
 | Postgres, Redis | Railway templates | Not deployed from this repo | `postgres-ssl:18`, `redis:8.2` images | Read from Railway |
-| Marketing site (`kendrix.io`) | Vercel project `reels-generator-landing` | **Automatic**: every push to `main` deploys production; every other pushed branch gets a preview | `apps/landing` (root directory), Next.js preset, Node 24 | Read from Vercel. No ignored-build-step command is set |
+| Marketing site (`kendrix.io`) | Vercel project `reels-generator-landing` | **Automatic**: a push to `main` deploys production unless Vercel skips it as "Not affected" (see below); every other pushed branch gets a preview, with the same skipping | `apps/landing` (root directory), Next.js preset, Node 24 | Read from Vercel. No ignored-build-step command is set |
 | Waitlist and contact workers | Cloudflare Workers (`kendrix-access-inbox`, `kendrix-contact-inbox`) | Manual: `pnpm run deploy` in `apps/access-inbox` or `apps/contact-inbox` | `wrangler.toml` in each app | **Not verified**: reading deployments needs `CLOUDFLARE_API_TOKEN`, which this machine doesn't have |
 | CI | GitHub Actions `ci.yml` | Every PR and every push to `main` | The commit under test | Deploys nothing |
 | "Deployed builds" report | GitHub Actions `deployed-builds.yml` | Manual (`workflow_dispatch`) | — | Never run: needs the `RAILWAY_PRODUCTION_TOKEN` secret, not set |
 
 Things that are easy to get wrong:
 
-- **Merging to `main` deploys the marketing site and nothing else.** Studio web and worker change only when someone
+- **Merging to `main` can deploy the marketing site and nothing else.** Studio web and worker change only when someone
   runs the deploy script.
-- **Vercel also rebuilds the marketing site for merges that don't touch it.** Observed 2026-11-24: #41, #40 and #46
-  (worker, studio and CI changes) each produced a new production deployment. One studio-only merge (#44, files only
-  under `apps/web`) was skipped as "Not affected". Treat every merge to `main` as a marketing-site deploy.
+- **Whether a merge redeploys the marketing site depends on the files it touches, not on whether it touches
+  `apps/landing`.** Vercel skips a commit as "Not affected" when every changed file is inside a workspace package the
+  landing app doesn't depend on (`apps/landing` has no workspace dependencies). Any changed file outside `apps/` and
+  `packages/` (root files, `.github/`, `specs/`, `deploy/`) triggers a rebuild. Observed: #41, #40, #46 and #47
+  rebuilt production; each touched root-level or `specs/`, `deploy/` or `.github/` files. #44 (`apps/web` only) and
+  #48 (`apps/web` and `packages/providers` only) were skipped. The `vercel ls` CLI shows a skipped deployment as
+  **Canceled**; that's the skip, not a failed build. GitHub's deployment status for it reads "Skipped - Not affected".
+  This rule is inferred from those six merges, not from Vercel settings, so check `vercel inspect https://kendrix.io`
+  after a merge rather than predicting it.
 - **The deploy script uploads the working directory, not a commit.** It refuses a dirty tree or an unpushed commit, so
   run it from a clean worktree checked out at the release commit, not from a checkout with work in progress.
 - **Migrations run only from the web service's pre-deploy command** (`pnpm db:migrate`, verified in Railway). Deploy
@@ -88,8 +94,10 @@ another.
    boot log shows `[worker] build=<sha> (source=stamp)`. *(deployed)*
 10. Exercise what the release changed on the live service (for example, load the affected page). A health check alone
     doesn't show a feature works. *(deployed)*
-11. Marketing site, when the release touches `apps/landing` or merges to `main`: `vercel inspect https://kendrix.io`
-    shows the new deployment, and the page loads at phone and desktop widths. *(deployed)*
+11. Marketing site, after any merge to `main`: `vercel inspect https://kendrix.io` shows which deployment is live.
+    Record it, and whether this merge built or was skipped as "Not affected" (GitHub's deployment status for the
+    commit says which). If it built, or the release touches `apps/landing`, the page loads at phone and desktop
+    widths. *(deployed)*
 12. Record in the handoff (`ROADMAP.md` "Current handoff"): release commit, Railway deployment IDs, the health
     response with its UTC time, the CI run link, and the rollback target. Expect the worker's restart to log one
     trend refresh (about 2¢). *(—)*
