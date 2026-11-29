@@ -14,7 +14,121 @@ sequenced this way — lives in `dna/company/roadmap.md` (company DNA starts at
 
 ---
 
-## Now — complete the free early-access journey (2026-09-24)
+## Current handoff — 2026-11-29
+
+**Roles:** Tala owns this roadmap and acceptance review; the implementation session owns code; the founder
+approves releases. Both Claude Code sessions read this section from `origin/main`, not from a local working
+tree. Nothing below authorizes paid generation, deployment or live configuration changes.
+
+**Live (verified in production)**
+
+- Web and worker run `da45cf6`, deployed 2026-11-29 with founder approval via `scripts/deploy-railway.sh all` from a
+  clean worktree at that commit (web `39966810`, worker `e251db16`; no migrations since `8c7898e` and no new
+  configuration; worker idle beforehand). CI passed on `da45cf6`
+  ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46218591070)).
+  `https://app.kendrix.io/api/health` returned
+  `{"ok":true,"build":"da45cf6","buildSource":"stamp","workerBuild":"da45cf6","workerBuildSource":"stamp"}` at
+  04:18 UTC, and the worker logged `build=da45cf6 (source=stamp)`. The release carries PR #48: rate limits no longer
+  hang when Redis is down (sign-up, sign-in and account-email requests count per process instead; provider calls
+  skip the shared cap). Live check: an empty `POST /api/register` passed the limiter and returned 400 in 0.19s,
+  and `/signin` returned 200. The Redis-down path itself was proven only locally (unit tests plus the local staging
+  stand-in), not by taking production Redis down. Rollback target: `8c7898e`; Railway lists the previous
+  deployments as removed, so redeploy it from a clean checkout with the same script.
+- `main` is `da45cf6`: PR #47 (release runbook, `442e854`) and PR #48 (Redis-down limiter fix, `da45cf6`) on top of
+  `e8fe6eb`. Earlier: PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts, `67bfbdc`), PR #44 (bundled
+  studio fonts, `be0ca18`), PR #45 (320px wrapping fix, `187b870`), PR #41 (worker build reporting, `f5f720b`),
+  PR #40 (merge commit `8c7898e`) and PR #46 (Redis service in CI, `e8fe6eb`) on top of `ac7a481`. Studio web and
+  worker run `main`.
+- Studio signup is `approval` (2026-11-03 configuration inspection). The marketing site at `kendrix.io` runs
+  `442e854` (#47, `dpl_3aRAPmZPpB7VRkVZmNSwroSKK2u5`), per `vercel inspect https://kendrix.io` and the GitHub
+  deployment record, checked 2026-11-29 04:48 UTC; the page returns 200. Vercel skipped #48 (`da45cf6`) as "Not
+  affected" (the CLI lists it as Canceled), so the site stays on `442e854`. No landing files changed in #47 or #48, so
+  the page is unchanged. Vercel does not rebuild on every merge: #41, #40, #46 and #47 rebuilt, #44 and #48 were
+  skipped.
+
+**Passed local or CI checks only (not live)**
+
+- The "Deployed builds" workflow from [PR #41](https://github.com/krystaljoysilvestre/reels-generator/pull/41) is on
+  `main` but has never run: it needs a `RAILWAY_PRODUCTION_TOKEN` secret, not yet set. Optional now that
+  `/api/health` reports both builds.
+- KDX-002/003 open-signup, sample-only Studio preview: the last candidate reportedly passed local checks and was not
+  deployed. Its patch is not on any branch, PR, stash or worktree in this repository (searched 2026-11-24).
+
+**Blocked**
+
+- [#26](https://github.com/krystaljoysilvestre/reels-generator/issues/26) release baseline stays open by founder
+  decision. Criteria 1 (deployed builds known) and 3 (CI path with recorded suites) are met and ticked. CI on
+  `e8fe6eb` ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/45433525288)) ran every test
+  file, including 10 Postgres integration files and the Redis limiter test, except the two ffmpeg audio files
+  (5 tests; no ffmpeg in CI). Criteria (2) deploy triggers and rollback and (4) release checklist are written up in
+  `specs/release-runbook.md` (PR #47, `442e854`), and the `da45cf6` release followed that checklist. Neither
+  criterion is ticked on the issue yet: rollback has not been exercised, and ticking is the founder's call. Progress comments:
+  [deploy](https://github.com/krystaljoysilvestre/reels-generator/issues/26#issuecomment-7136432959),
+  [CI](https://github.com/krystaljoysilvestre/reels-generator/issues/26#issuecomment-7137432297).
+- KDX-002/003: blocked until the founder supplies the existing patch. Do not rebuild it.
+- Opening signup: the fresh non-admin journey through export
+  ([#30](https://github.com/krystaljoysilvestre/reels-generator/issues/30)) and live account email (Resend not
+  configured) are still unverified.
+
+**Priorities and session ownership**
+
+1. **KDX-001**: review the homepage on desktop and phone, make the demo ("The cut") easy to find, and make the primary
+   button match what visitors can actually do. Implementation session; no GitHub issue.
+   **Live since 2026-11-24 05:41 UTC.** [PR #42](https://github.com/krystaljoysilvestre/reels-generator/pull/42) merged
+   to `main` as `ca7f14a` with founder approval. The changes: "Demo" in the nav and phone header, "See the demo" in the
+   hero, and "Request an invite" on the header button, which is hidden below 640px. The first production build failed
+   while fetching Google Fonts. A founder-approved retry (`dpl_AbZAXLsC8ZB3BG9BQmXJpnpfF94g`) serves `kendrix.io`, and
+   Vercel reports commit `ca7f14a`. The live site passed desktop and phone checks at 320–1440px: one-line header, no
+   horizontal scroll, correct link targets. Rollback target: the previous production build (`ac7a481`), via `vercel rollback`.
+   **Font follow-up, live since 2026-11-24 06:24 UTC.** Google Fonts failed in 2 of 5 Vercel builds that day.
+   [PR #43](https://github.com/krystaljoysilvestre/reels-generator/pull/43) bundles Nunito, Mulish and Space Mono in
+   `apps/landing/src/app/fonts` (Fontsource 5.3.0, OFL), loaded with `next/font/local`. It merged to `main` as `67bfbdc`
+   with founder approval. The production build succeeded first time with no Google Fonts fetch. The live site loads the
+   bundled fonts, makes no Google Fonts requests, matches the previous text metrics, and passes layout checks at
+   320–1440px. Rollback target: the previous production build (`ca7f14a`), via `vercel rollback`.
+   **Studio fonts, live since 2026-11-24 15:27 UTC.** [PR #44](https://github.com/krystaljoysilvestre/reels-generator/pull/44)
+   applies the same bundling to `apps/web`. It merged to `main` as `be0ca18` with founder approval after CI passed; the
+   local production build made no Google Fonts fetch, and `/signin` matched `main` at 1440 and 390px. Railway deploys by
+   hand; it went live on `app.kendrix.io` with the `8c7898e` deploy on 2026-11-24.
+   **320px wrapping fix, live since 2026-11-24 10:57 UTC.** At 320px the REC strip wrapped onto two lines and the full
+   stop after "finished reel" dropped to its own line. [PR #45](https://github.com/krystaljoysilvestre/reels-generator/pull/45)
+   narrows the strip's padding and tracking below 640px, keeps the full stop with "finished reel", and sets the
+   headline to 38px (was 46px) below 360px. It merged to `main` as `187b870` with founder approval after CI passed. The
+   live site keeps both on one line at every width from 320 to 1440px, has no horizontal scroll, and is unchanged from
+   360px up. The preview was not checked in a browser (Vercel sign-in); production was. Rollback target: the previous
+   production build (`67bfbdc`), via `vercel rollback`. KDX-001 has no open items.
+2. **KDX-002/003**: open-signup, sample-only Studio preview. Verify real sign-in in isolated staging, block paid
+   generation, retries and background jobs for free accounts, and prove signup and verification-email limits hold
+   without Redis. Pricing and subscriptions are separate work. Waiting on the patch. On `main` and live since
+   2026-11-29 (PR #48): with Redis down, sign-up requests no longer hang and the limit holds per web process. The
+   candidate still has to prove its own signup and verification-email limits.
+3. **#26**: release baseline. #41 and #40 merged and deployed 2026-11-24; web and worker verified at `8c7898e`.
+   PR #46 added the Redis suite to CI (`e8fe6eb`). Kept separate from KDX work. PR #47 wrote up criteria 2 and 4
+   (`specs/release-runbook.md`), first used for the `da45cf6` release on 2026-11-29. Remaining: founder review and
+   ticking of 2 and 4; rollback never exercised. Open decision: whether to add ffmpeg to CI.
+
+Other open issues are not in the current priorities:
+[#27](https://github.com/krystaljoysilvestre/reels-generator/issues/27)–[#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29)
+(production safety) and [#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
+(drama mode, publishing copy, News Today PH pilot).
+
+The September plan below is kept as history. Where it conflicts with this handoff or the 2026-11-03 recovery record,
+the newer entry wins.
+
+## Hosting recovery verified — 2026-11-03
+
+Railway billing is active again and all four services are restored. Web and worker now run the reviewed,
+pushed `22dfb12` release; migrations 0067 and 0068 are applied. The public health check, existing-admin
+Google sign-in, four-channel dashboard, authenticated media loading and an existing approved reel's
+post-package download passed. The export's ZIP integrity passed and the reel's spend stayed at $7.86.
+The worker's startup trending refresh recorded 2¢. The $30 hosting alert and $50 cap remain in place.
+
+Signup remains approval-based. A fresh non-admin production-to-export lap and real account-email
+acceptance still remain before opening access; this recovery does not close those gates. See
+`specs/recovery-2026-11-03.md` for deployment, data, queue and verification evidence. The September
+deployment-blocked statements below are historical and superseded by this recovery record.
+
+## September plan (history) — complete the free early-access journey (2026-09-24)
 
 **Founder direction:** finish the journey for future subscribers so signup can open, then return to story,
 visual and audio polish. The founder selected **free early access first**, without checkout or a paid plan.
@@ -43,6 +157,12 @@ required deployed production lap; this change does not assert that its missing p
   failed-save recovery and desktop/phone checks are recorded in `specs/creator-walkthrough-2026-09-24.md`.
   Review of one existing approved reel supports a publishing-copy refinement, not a production rewrite.
 - Acceptance and remaining configuration: `specs/early-access-journey.md` and `specs/early-access-launch.md`.
+- A separate, founder-authorized $10 commercial experiment has spent $0.14 across rejected text planning
+  and a grounded five-image storyboard. Real assets are bound; a silent 30-second preview is available.
+  Narration is blocked by ElevenLabs `payment_issue`; no completed commercial or revision was produced.
+  Captured pricing copy and mixed example stories also block public release. This does not establish
+  commercial support or justify priced allowances. See `research/evals/commercial-pilot.md` and
+  `hypotheses/commercial-asset-grounding.md`.
 - Before opening: deploy the reviewed build and migration, configure/verify account email and Google,
   align both signup switches, apply the staged free-access spend ceilings and verify the support procedure, then complete
   one fresh non-admin journey through export on the deployed app.
