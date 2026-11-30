@@ -22,23 +22,27 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 **Live (verified in production)**
 
-- Web and worker run `93ab94a` (PR #54, a cover still being built blocks publishing), deployed 2026-11-30 ~02:10 UTC
-  with founder approval via `scripts/deploy-railway.sh all` from a clean worktree (web `044b6bc5`, worker `aba3cb2c`).
-  CI passed on `93ab94a` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46338556710)).
-  No migration and no new configuration; the worker was idle beforehand. `/api/health` returned
-  `{"ok":true,"build":"93ab94a","buildSource":"stamp","workerBuild":"93ab94a","workerBuildSource":"stamp"}` at 02:10 UTC.
-  The worker logged `build=93ab94a (source=stamp)`, and `/signin` returned 200. A read-only recount found all 9 reels
-  past rendering still have a current cover, so none is blocked. Not exercised live: a creator held back after
-  changing the cover words. Evidence on
-  [#29](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7266918342). Rollback:
-  `fc96080` on both services via the same script.
+- Web and worker run `4133445` (PR #55, one live run per step, #27), deployed 2026-11-30 ~04:40 UTC with founder
+  approval via `scripts/deploy-railway.sh all` from a clean worktree (web `3fc334f1`, worker `7ab038a9`). CI passed
+  on `4133445` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46353302903)). The
+  web pre-deploy applied migration `0070_step_claim`, which only adds columns. A read-only query confirmed the
+  columns, with no `running` steps before or after. `/api/health` returned
+  `{"ok":true,"build":"4133445","buildSource":"stamp","workerBuild":"4133445","workerBuildSource":"stamp"}` at 04:41 UTC,
+  and `/signin` returned 200. Railway's log feed for the worker deployment stayed at "Starting Container", so the
+  script's boot-log check timed out. The worker's own health report, the `/app/.build-commit` stamp and its running
+  `index.ts` process confirm the build. Not exercised live: a real crash or redelivery. Evidence on
+  [#27](https://github.com/krystaljoysilvestre/reels-generator/issues/27#issuecomment-7269065863). Rollback:
+  `93ab94a` on both services. `0070` stays; the old code tolerates its columns.
+- Before that: `93ab94a` (PR #54, a cover still being built blocks publishing), deployed 2026-11-30 ~02:10 UTC (web
+  `044b6bc5`, worker `aba3cb2c`, no migration).
+  [Evidence](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7266918342).
 - Before that: `fc96080` (PR #53, approval readiness #29), deployed 2026-11-29 ~11:15 UTC (web `cd4362c6`, worker
   `f3a6c038`). The web pre-deploy applied migration `0069_approval_readiness`, which only adds columns, and all 3 reels
   waiting at spot-check stayed approvable.
   [Evidence](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7255249182).
 - Earlier the same day: `da45cf6` on both services (PR #48, Redis-down rate limits; web `39966810`), then the worker
   alone on `db362bf` (PR #52, paid spend kept when video QA or an SFX upload fails; `cbaa0529`).
-- `main` is `93ab94a`: PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
+- `main` is `4133445`: PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
   (cost kept on video-QA and SFX-upload failure, `db362bf`), on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
   2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
   `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
@@ -130,10 +134,11 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
    on failure. The July fixes (fan-out re-billing, plate minting inside `runStep`, spend carried on errors,
    `e782e5e`) and PR #52 are on `main`. The remaining defect: a `running` step row re-ran and re-paid. That covers
    duplicate delivery, takeover of an abandoned run, and repeated abandonment with no limit.
-   It is fixed in the PR that carries this update (`specs/step-claim.md`, migration `0070`): one live run per step,
-   a 30s heartbeat, a duplicate waits, an abandoned run is taken over once then the reel stops (founder decision
-   2026-11-30), and sink-reported spend is written as it happens (founder decision 2026-11-30). Verified locally
-   against PostgreSQL, not deployed. Deploying needs the migration, then web before worker.
+   **Live since 2026-11-30** (PR #55, `4133445`, `specs/step-claim.md`, migration `0070`): one live run per step, a
+   30s heartbeat, a duplicate waits, an abandoned run is taken over once then the reel stops (founder decision
+   2026-11-30), and sink-reported spend is written as it happens (founder decision 2026-11-30).
+   The PR that carries this update shows abandoned runs on `/admin/costs`. Still open: six steps report spend only
+   at the end, so an abandoned one is known only as a count.
 
 Other open issues are not in the current priorities:
 [#28](https://github.com/krystaljoysilvestre/reels-generator/issues/28) (production safety) and [#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)

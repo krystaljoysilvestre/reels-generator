@@ -1,6 +1,6 @@
 # One live run per step
 
-**Status:** Built, verified locally against PostgreSQL; not yet deployed
+**Status:** Live since 2026-11-30 (PR #55, `4133445`)
 **Date:** 2026-11-30
 **Issue:** #27 (preserve paid generation costs after failures)
 
@@ -62,6 +62,10 @@ Reproduced against PostgreSQL on 2026-11-30:
 
 Render, render checks, post text, cover ranking, compilations and ending repair report only at the end. For
 those six, an abandoned run's spend is known only as an abandoned count.
+
+`/admin/costs` shows the count in its own section, "Abandoned runs · spend not recorded" (added 2026-11-30). The
+section gives the total, then the steps with the most abandoned runs, kept beside recorded spend and never added
+to it as $0. The query is `abandonedRunSummary()` in `@reels/db`.
 
 ## Deploy note
 
