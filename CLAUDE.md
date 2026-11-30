@@ -7,7 +7,7 @@ Kendrix is a storytelling operating system: creators transform ideas into profes
 - **dna/START-HERE.md** — company + product DNA (identity, principles, vision, positioning, ideal customer, storytelling philosophy, strategy roadmap; set split into `dna/company/` and `dna/product/`). Read before product, marketing, or roadmap decisions; it defines how Kendrix thinks and links the rest of the set.
 - **ARCHITECTURE.md** — the Kendrix constitution (frozen; amend deliberately, never drift past it). Read before designing or reviewing any creative subsystem.
 - **specs/** — current architecture. **hypotheses/** — candidate architecture that hasn't earned its place yet (graduation bar: the engine is blocked without it).
-- **ROADMAP.md** — living execution backlog. Strategy sequencing lives in dna/company/roadmap.md.
+- **[ROADMAP.md → Claude Code: start here](ROADMAP.md#claude-code-start-here)** — current assignment, release evidence, and launch gates. Read this section before starting work; strategy sequencing lives in `dna/company/roadmap.md`.
 
 ## Working rules
 
