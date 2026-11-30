@@ -8,6 +8,7 @@ import { GenreCategorySchema, SourcePolicySchema, ToneConfigSchema, WorldBibleSc
 import { classifyGenre, asGenreModule } from '@reels/core/prompts/scenes.v1'
 import { STYLE_VALUES, resolveStyle } from '@reels/core/prompts/story-styles.v1'
 import { VOICE_VALUES, resolveVoice } from '@reels/core/prompts/story-voices.v1'
+import { voiceAvailability } from '@reels/providers'
 import { callerMayUseStorageKey, requireApiUser, requireChannelOwner } from '@/lib/api-access'
 
 const InputSchema = z.object({
@@ -118,6 +119,17 @@ export async function POST(req: NextRequest) {
   }
   // Single keeps exactly one voice; per-story stores none (chosen per reel at render).
   const voicePool = c.voiceMode === 'single' ? c.voicePool.slice(0, 1) : []
+  // A narrator the provider no longer offers would only fail later, at the first render. Refuse it now
+  // with a reason the wizard shows. If the check itself fails, don't block creation on a provider blip.
+  if (voicePool[0]) {
+    const status = await voiceAvailability(voicePool[0].providerId).catch((err: unknown) => {
+      console.warn(`[channel/create] voice check failed for ${voicePool[0]!.providerId}; creating anyway:`, err instanceof Error ? err.message : err)
+      return 'unknown' as const
+    })
+    if (status === 'missing') {
+      return NextResponse.json({ error: `${voicePool[0].name} is no longer available. Pick another narrator voice.` }, { status: 400 })
+    }
+  }
   // Length must fit the hard cap of the NARROWEST platform picked (e.g. Shorts ≤60s pulls the whole set
   // down to 60s) regardless of what was derived.
   const targetSeconds = Math.min(c.targetSeconds, resolvePlatformPreset(c.targetPlatforms).maxSeconds)

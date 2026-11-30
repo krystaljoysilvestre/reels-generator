@@ -56,6 +56,8 @@ export async function POST(req: NextRequest) {
     for (const v of [...keyed, ...broad]) {
       if (v.id && !poolIds.has(v.id)) { poolIds.add(v.id); pool.push(v) }
     }
+    // Nothing to choose from → nothing to pay the model for. The wizard says so and offers a retry.
+    if (pool.length === 0) return NextResponse.json({ voices: [], costCents: 0 })
     // Cap what the model reads so a wider pool doesn't grow the prompt without bound.
     const catalog = pool.slice(0, 40)
     const { system, userMessage } = buildVoiceRecommendPrompt({

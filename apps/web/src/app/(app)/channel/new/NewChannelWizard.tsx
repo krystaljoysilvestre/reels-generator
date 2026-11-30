@@ -14,6 +14,7 @@ import { asGenreModule } from '@reels/core/prompts/scenes.v1'
 import { ChannelDerivationSchema } from '@reels/core/prompts/channel.v1'
 import { stylesForGenre } from '@reels/core/prompts/story-styles.v1'
 import { genreLabel } from '@/lib/genre-labels'
+import { createLatestOnly, languageOfSignature, noVoicesMessage, pickNeedsOwnRow, voiceAfterRegenerate } from '@/lib/narrator-voices'
 import { getTrendingNiches, type TrendingNiche } from '@/lib/trending-niches'
 import { KendrixMark } from '@/components/Wordmark'
 import { GreenlightPoster } from './GreenlightPoster'
@@ -267,6 +268,20 @@ export function NewChannelWizard({
   const [showAllVoices, setShowAllVoices] = useState(false)
   const [voiceGender, setVoiceGender] = useState<'any' | 'female' | 'male'>('any')
   const [voiceSearchKeyword, setVoiceSearchKeyword] = useState('')
+  // #28 — the narrator step recovers from failures without loops, hangs or silent switches.
+  // Each load runs once per profile/language (Try again re-runs it), one request at a time, and ends.
+  const recsSlot = useRef(createLatestOnly({ timeoutMs: 60_000 }))
+  const listSlot = useRef(createLatestOnly({ timeoutMs: 45_000 }))
+  const [recsAttemptedFor, setRecsAttemptedFor] = useState('') // the profile signature last asked about
+  const [allVoicesError, setAllVoicesError] = useState('')
+  const [allVoicesFor, setAllVoicesFor] = useState('') // the language the full list was last asked for
+  const [previewError, setPreviewError] = useState<{ id: string; message: string } | null>(null)
+  // The language the narrator was picked in, so a profile re-generate can tell whether it still fits.
+  const [voiceLanguage, setVoiceLanguage] = useState('')
+  // Why the narrator was cleared (language changed). While set, nothing is auto-picked.
+  const [voiceNotice, setVoiceNotice] = useState('')
+  // Whether the provider still offers each picked voice. Only a confirmed 'missing' blocks Next.
+  const [voiceCheck, setVoiceCheck] = useState<Record<string, 'checking' | 'available' | 'missing' | 'unknown'>>({})
   // The channel's OWN rules, compiled by channel.v1 from rules the creator actually wrote. Composed
   // onto the editorial gate's rubric (never replacing it). '' whenever the idea states no rule — the
   // common, correct case — and the gate then uses its built-in bar for the genre.
@@ -447,6 +462,8 @@ export function NewChannelWizard({
         if (Array.isArray(d.selectedVoices)) setSelectedVoices(d.selectedVoices)
         if (Array.isArray(d.recommended)) setRecommended(d.recommended)
         if (typeof d.voiceSearchKeyword === 'string') setVoiceSearchKeyword(d.voiceSearchKeyword)
+        if (typeof d.voiceLanguage === 'string') setVoiceLanguage(d.voiceLanguage)
+        if (typeof d.voiceNotice === 'string') setVoiceNotice(d.voiceNotice)
         if (typeof d.editorialPrinciples === 'string') setEditorialPrinciples(d.editorialPrinciples)
         if (d.sourcePolicy && typeof d.sourcePolicy === 'object') setSourcePolicy(d.sourcePolicy as SourcePolicy)
         { const g = GenreCategorySchema.safeParse(d.genreCategory); if (g.success) setGenreCategory(g.data) }
@@ -501,7 +518,7 @@ export function NewChannelWizard({
     return {
       phase, name, committedName, description, seededDescription, niche, languages, targetPlatforms, presetId,
       avatarKey, costCents, tone, style, region, era, locations, objects, vocab,
-      voiceMode, selectedVoices, recommended, voiceSearchKeyword, editorialPrinciples, sourcePolicy, genreCategory, genreEdited, derivedSeries, presentation, narrativeStyle, narrativeVoice, styleInfluence, tagline, derivedSig,
+      voiceMode, selectedVoices, recommended, voiceSearchKeyword, voiceLanguage, voiceNotice, editorialPrinciples, sourcePolicy, genreCategory, genreEdited, derivedSeries, presentation, narrativeStyle, narrativeVoice, styleInfluence, tagline, derivedSig,
       targetSeconds, captionStyle, sampleMode, sampleSources, aiSample, aiSampleTitle, aiSampleEdited, ownSample, autoWroteSample, extraSampleScripts,
       audioMood, musicChoice, selectedPresetIds, presetPickedManually, uploadedMusic,
       styleProposals, selectedStyleIdx, uploadedStyleIdx, stylePreviews: previewKeys,
@@ -517,7 +534,7 @@ export function NewChannelWizard({
     } catch {
       /* storage full / unavailable — non-fatal */
     }
-  }, [hydrated, phase, name, committedName, description, seededDescription, niche, languages, targetPlatforms, presetId, avatarKey, costCents, tone, targetSeconds, style, region, era, locations, objects, vocab, voiceMode, selectedVoices, recommended, voiceSearchKeyword, editorialPrinciples, sourcePolicy, genreCategory, genreEdited, derivedSeries, presentation, narrativeStyle, narrativeVoice, styleInfluence, tagline, derivedSig, captionStyle, sampleMode, sampleSources, aiSample, aiSampleTitle, aiSampleEdited, ownSample, autoWroteSample, extraSampleScripts, audioMood, musicChoice, selectedPresetIds, presetPickedManually, uploadedMusic, styleProposals, selectedStyleIdx, uploadedStyleIdx, stylePreviews, draftChannelId])
+  }, [hydrated, phase, name, committedName, description, seededDescription, niche, languages, targetPlatforms, presetId, avatarKey, costCents, tone, targetSeconds, style, region, era, locations, objects, vocab, voiceMode, selectedVoices, recommended, voiceSearchKeyword, voiceLanguage, voiceNotice, editorialPrinciples, sourcePolicy, genreCategory, genreEdited, derivedSeries, presentation, narrativeStyle, narrativeVoice, styleInfluence, tagline, derivedSig, captionStyle, sampleMode, sampleSources, aiSample, aiSampleTitle, aiSampleEdited, ownSample, autoWroteSample, extraSampleScripts, audioMood, musicChoice, selectedPresetIds, presetPickedManually, uploadedMusic, styleProposals, selectedStyleIdx, uploadedStyleIdx, stylePreviews, draftChannelId])
 
   // ── Unsaved-progress guard ──────────────────────────────────────────────────
   // The draft autosaves, but leaving mid-flow still deserves a heads-up so the operator
@@ -689,37 +706,51 @@ export function NewChannelWizard({
 
   // Prefetch voice recommendations in the background as soon as a profile is derived,
   // so Step 3 is ready when reached (needs only niche/language/tone/voiceSearchKeyword).
-  // Guarded on recsLoading/recsError (one call, no retry loop); regenerating the profile
-  // resets recommended + derivedSig, re-triggering a fresh prefetch.
+  // Asked ONCE per profile: an empty or failed answer must not re-fire it (each ask is a paid model
+  // call — #28 measured 73 in 8s). Try again is the only re-ask. Regenerating the profile changes
+  // derivedSig, which allows one fresh prefetch.
   useEffect(() => {
-    if (derivedSig !== '' && recommended.length === 0 && !recsLoading && !recsError) {
+    if (derivedSig !== '' && recommended.length === 0 && recsAttemptedFor !== derivedSig) {
       void fetchRecommendations()
     }
-  }, [derivedSig, recommended.length, recsLoading, recsError])
+  }, [derivedSig, recommended.length, recsAttemptedFor])
+
+  // Leaving the wizard abandons any voice load still in flight.
+  useEffect(() => () => { recsSlot.current.cancel(); listSlot.current.cancel() }, [])
 
   async function fetchRecommendations() {
+    const sig = derivedSig
+    const forLanguage = language
+    setRecsAttemptedFor(sig)
     setRecsLoading(true)
     setRecsError('')
-    try {
+    const out = await recsSlot.current.run(sig, async (signal) => {
       const res = await fetch('/api/voices/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nicheDescription: niche.trim(), language, toneConfig: tone, searchKeyword: voiceSearchKeyword || undefined }),
+        body: JSON.stringify({ nicheDescription: niche.trim(), language: forLanguage, toneConfig: tone, searchKeyword: voiceSearchKeyword || undefined }),
+        signal,
       })
-      const json = await res.json()
+      const json = await res.json().catch(() => ({}))
       if (!res.ok) { noteAuthFailure(res); throw new Error(json.error ?? 'Failed to recommend voices') }
-      const recs = (json.voices ?? []) as Array<VoiceOption & { reason: string }>
-      setRecommended(recs)
-      // Pre-select the top pick so the step is ready.
-      setSelectedVoices((prev) =>
-        prev.length === 0 && recs[0]
-          ? [{ providerId: recs[0].id, name: recs[0].name, gender: recs[0].gender, description: recs[0].description }]
-          : prev,
-      )
-    } catch (e) {
-      setRecsError(friendlyError(e, 'Failed to recommend voices'))
-    } finally {
-      setRecsLoading(false)
+      return (json.voices ?? []) as Array<VoiceOption & { reason: string }>
+    })
+    // A newer profile asked since — its answer owns the list, not this one.
+    if (out.kind === 'stale') return
+    setRecsLoading(false)
+    if (out.kind === 'error') { setRecsError(friendlyError(new Error(out.message), 'Failed to recommend voices')); return }
+    const recs = out.data
+    if (recs.length === 0) { setRecsError(noVoicesMessage(forLanguage)); return }
+    setRecommended(recs)
+    // Pre-select the top pick so the step is ready — only when nothing is picked, and never right after
+    // a language change cleared the old narrator (the creator chooses that replacement themselves).
+    if (!voiceNotice && recs[0]) {
+      const top = recs[0]
+      setSelectedVoices((prev) => {
+        if (prev.length > 0) return prev
+        setVoiceLanguage(forLanguage)
+        return [{ providerId: top.id, name: top.name, gender: top.gender, description: top.description }]
+      })
     }
   }
 
@@ -730,24 +761,40 @@ export function NewChannelWizard({
   useEffect(() => {
     if (allVoicesLang.current !== language) {
       allVoicesLang.current = language
+      listSlot.current.cancel()
       setAllVoices([])
+      setAllVoicesFor('')
+      setAllVoicesError('')
+      setVoicesLoading(false)
     }
   }, [language])
 
   // Pick a narrator persona → auto-match a real voice by the persona's keyword + gender.
   // This is the whole point: the operator picks "creepy storyteller", we cast the voice.
   // "Show all voices" lazy-loads the full language-appropriate catalog.
+  // Asked once per language: a failed or empty list shows a message and a Retry instead of re-fetching
+  // in a loop (#28 measured 95 requests in 8s).
   useEffect(() => {
-    if (!showAllVoices || allVoices.length > 0 || voicesLoading) return
+    if (!showAllVoices || allVoices.length > 0 || allVoicesFor === language) return
+    void loadAllVoices()
+  }, [showAllVoices, allVoices.length, allVoicesFor, language])
+
+  async function loadAllVoices() {
+    const forLanguage = language
+    setAllVoicesFor(forLanguage)
+    setAllVoicesError('')
     setVoicesLoading(true)
-    fetch(`/api/voices?language=${encodeURIComponent(language)}`)
-      .then(async (res) => {
-        const json = await res.json()
-        if (res.ok) setAllVoices(json.voices ?? [])
-        else noteAuthFailure(res)
-      })
-      .finally(() => setVoicesLoading(false))
-  }, [showAllVoices, allVoices.length, voicesLoading, language])
+    const out = await listSlot.current.run(forLanguage, async (signal) => {
+      const res = await fetch(`/api/voices?language=${encodeURIComponent(forLanguage)}`, { signal })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) { noteAuthFailure(res); throw new Error(json.error ?? 'Couldn’t load more voices') }
+      return (json.voices ?? []) as VoiceOption[]
+    })
+    if (out.kind === 'stale') return
+    setVoicesLoading(false)
+    if (out.kind === 'error') { setAllVoicesError(friendlyError(new Error(out.message), 'Couldn’t load more voices — try again.')); return }
+    setAllVoices(out.data)
+  }
 
   // Prefetch the visual styles as soon as the operator LEAVES Step 2 (enters 'voice'),
   // so Step 4 is as ready as possible. The narration (if any) is final by then; skipping
@@ -871,6 +918,8 @@ export function NewChannelWizard({
   function pickVoice(v: VoiceOption) {
     // Single mode only — selecting replaces the one voice.
     setSelectedVoices([{ providerId: v.id, name: v.name, gender: v.gender, description: v.description }])
+    setVoiceLanguage(language)
+    setVoiceNotice('')
   }
   function changeMode(mode: VoiceMode) {
     setVoiceMode(mode)
@@ -878,14 +927,43 @@ export function NewChannelWizard({
     if (audioRef.current) { audioRef.current.pause(); setPlayingVoiceId(null) }
   }
   function playPreview(v: VoiceOption) {
-    if (!v.previewUrl) return
+    setPreviewError(null)
     if (audioRef.current) audioRef.current.pause()
     if (playingVoiceId === v.id) { setPlayingVoiceId(null); return }
+    if (!v.previewUrl) { setPreviewError({ id: v.id, message: 'No sample for this voice.' }); return }
     const audio = new Audio(v.previewUrl)
     audioRef.current = audio
+    // A sample that fails to load or play says so on its row; clicking play again is the retry.
+    const failed = () => {
+      if (audioRef.current !== audio) return
+      setPlayingVoiceId(null)
+      setPreviewError({ id: v.id, message: 'Couldn’t play this sample — try again.' })
+    }
     audio.onended = () => setPlayingVoiceId(null)
-    audio.play().then(() => setPlayingVoiceId(v.id)).catch(() => setPlayingVoiceId(null))
+    audio.onerror = failed
+    audio.play().then(() => setPlayingVoiceId(v.id)).catch(failed)
   }
+
+  // Is the picked narrator still offered? Checked once per voice while on this step (free catalog
+  // reads). Only a confirmed 'missing' holds the creator here; a failed check lets them carry on, and
+  // channel creation checks again server-side.
+  const pickedVoiceId = voiceMode === 'single' ? selectedVoices[0]?.providerId : undefined
+  useEffect(() => {
+    if (phase !== 'voice' || !pickedVoiceId || voiceCheck[pickedVoiceId]) return
+    const id = pickedVoiceId
+    setVoiceCheck((m) => ({ ...m, [id]: 'checking' }))
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 20_000)
+    fetch(`/api/voices/check?id=${encodeURIComponent(id)}`, { signal: controller.signal })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}))
+        const status = res.ok && (json.status === 'available' || json.status === 'missing') ? json.status : 'unknown'
+        setVoiceCheck((m) => ({ ...m, [id]: status }))
+      })
+      .catch(() => setVoiceCheck((m) => ({ ...m, [id]: 'unknown' })))
+      .finally(() => clearTimeout(timer))
+  }, [phase, pickedVoiceId, voiceCheck])
+  const pickedVoiceMissing = !!pickedVoiceId && voiceCheck[pickedVoiceId] === 'missing'
 
   // The niche field is soft-capped rather than maxLength-clamped: a hard cap silently swallows the
   // tail of a long paste, so we take the text and show an error instead. Both bounds match what the
@@ -902,7 +980,7 @@ export function NewChannelWizard({
   const hasDerived = derivedSig !== ''
   const derivedFresh = hasDerived && derivedSig === `${niche.trim()}|${language}|${platformSig}`
   // Must pick a mode; single needs a chosen voice, per-story defers to render.
-  const canLeaveVoice = voiceMode === 'per_story' || (voiceMode === 'single' && selectedVoices.length > 0)
+  const canLeaveVoice = voiceMode === 'per_story' || (voiceMode === 'single' && selectedVoices.length > 0 && !pickedVoiceMissing)
   // An example being written is mid-flight: every step after 2 is a pre-filled confirmation, so a fast
   // click-through can reach Create before it lands and persist the wrong text as the channel's example.
   // Hold Create until the writing settles.
@@ -961,6 +1039,16 @@ export function NewChannelWizard({
   }
   const moreFiltered = browsePool.filter(matchesGender)
   const topPickId = recsForHeader[0]?.id
+  // The creator's narrator always stays in view — even when the list failed, is still loading, is
+  // filtered by gender, or no longer offers it (a restored draft). It gets its own row in those cases.
+  const pick = voiceMode === 'single' ? selectedVoices[0] : undefined
+  const listShowing = !recsLoading && !recsError
+  const shownIds = listShowing ? [...recommendedFiltered, ...(showAllVoices ? moreFiltered : [])].map((v) => v.id) : []
+  const pickOwnRow: VoiceOption | null = pick && pickNeedsOwnRow(pick, shownIds)
+    ? ([...recommended, ...allVoices].find((v) => v.id === pick.providerId)
+        ?? { id: pick.providerId, name: pick.name, gender: pick.gender, description: pick.description, accent: '', previewUrl: '' })
+    : null
+  const pickMissingNote = pick && pickedVoiceMissing ? 'No longer available. Pick another voice to continue.' : undefined
   const allVoicesLoading = showAllVoices && voicesLoading && browsePool.length === 0
 
   // The card line is cosmetic, so a preset fills it as a courtesy — never over anything the creator
@@ -1274,7 +1362,14 @@ export function NewChannelWizard({
       setDerivedSig(`${nicheText}|${language}|${platformSig}`)
       // Fresh profile invalidates anything derived from the old one.
       setRecommended([])
-      setSelectedVoices([])
+      // Keep the creator's narrator unless the language changed under it (founder decision 2026-11-30):
+      // then clear it, say why, and let them choose — never swap in a new voice silently.
+      {
+        const kept = voiceAfterRegenerate({ selected: selectedVoices, voiceLanguage: voiceLanguage || languageOfSignature(derivedSig), newLanguage: language })
+        setSelectedVoices(kept.selected)
+        setVoiceNotice(kept.notice)
+        if (kept.notice) setVoiceLanguage('')
+      }
       // The step-2 example is NOT queued for rewrite here — goToScript() below writes it before it
       // shows the step, so queuing it too would pay for two writes of the same thing.
       // New audio mood → re-rank presets from scratch; clear any prior picks/uploads.
@@ -2093,6 +2188,21 @@ export function NewChannelWizard({
               {/* Voice list only appears once "one voice" is chosen */}
               {voiceMode === 'single' && (
                 <div className="mt-6">
+                  {voiceNotice && !pick && <p className="mb-3 rounded-lg bg-subtle p-3 text-sm text-ink" role="status">{voiceNotice}</p>}
+                  {pickOwnRow && (
+                    <div className="mb-4">
+                      <VoiceRow
+                        v={pickOwnRow}
+                        selected
+                        playing={playingVoiceId === pickOwnRow.id}
+                        label="Your narrator"
+                        note={pickMissingNote}
+                        previewError={previewError?.id === pickOwnRow.id ? previewError.message : undefined}
+                        onPick={() => {}}
+                        onPreview={() => playPreview(pickOwnRow)}
+                      />
+                    </div>
+                  )}
                   {recsLoading ? (
                     <div className="flex items-center gap-2 text-sm text-muted">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin" aria-hidden>
@@ -2135,6 +2245,8 @@ export function NewChannelWizard({
                               playing={playingVoiceId === v.id}
                               reason={v.reason}
                               topPick={v.id === topPickId}
+                              note={v.id === pick?.providerId ? pickMissingNote : undefined}
+                              previewError={previewError?.id === v.id ? previewError.message : undefined}
                               onPick={() => pickVoice(v)}
                               onPreview={() => playPreview(v)}
                             />
@@ -2161,6 +2273,8 @@ export function NewChannelWizard({
                                   v={v}
                                   selected={isVoiceSelected(v.id)}
                                   playing={playingVoiceId === v.id}
+                                  note={v.id === pick?.providerId ? pickMissingNote : undefined}
+                                  previewError={previewError?.id === v.id ? previewError.message : undefined}
                                   onPick={() => pickVoice(v)}
                                   onPreview={() => playPreview(v)}
                                 />
@@ -2168,6 +2282,14 @@ export function NewChannelWizard({
                             </div>
                           </>
                         ) : null)}
+                      {/* A failed full list says so even when some voices are already showing — the
+                          creator would otherwise take the partial list for the whole catalog. */}
+                      {showAllVoices && allVoicesError && !voicesLoading && (
+                        <div className="mt-4">
+                          <p className="text-sm text-danger">{allVoicesError}</p>
+                          <button type="button" onClick={() => void loadAllVoices()} className="btn-secondary btn-sm mt-2">Try again</button>
+                        </div>
+                      )}
 
                       <button
                         type="button"
@@ -2747,12 +2869,15 @@ function AvatarPicker({ committedName, preview, uploading, onPick, onRemove }: {
   )
 }
 
-function VoiceRow({ v, selected, playing, reason, topPick, onPick, onPreview }: {
+function VoiceRow({ v, selected, playing, reason, topPick, label, note, previewError, onPick, onPreview }: {
   v: VoiceOption
   selected: boolean
   playing: boolean
   reason?: string
   topPick?: boolean
+  label?: string // a badge beside the name, e.g. "Your narrator"
+  note?: string | undefined // a warning under the row, e.g. the voice is no longer available
+  previewError?: string | undefined
   onPick: () => void
   onPreview: () => void
 }) {
@@ -2778,9 +2903,12 @@ function VoiceRow({ v, selected, playing, reason, topPick, onPick, onPreview }: 
           <p className="truncate text-sm font-medium text-ink">{v.name}</p>
           <span className="badge bg-subtle text-muted">{v.gender}</span>
           {topPick && <span className="badge bg-accent-soft text-accent">Top pick</span>}
+          {label && <span className="badge bg-accent-soft text-accent">{label}</span>}
         </div>
         <p className="truncate text-xs text-muted">{v.description || v.accent || '—'}</p>
         {reason && <p className="mt-0.5 truncate text-xs text-accent">{reason}</p>}
+        {note && <p className="mt-0.5 text-xs text-danger">{note}</p>}
+        {previewError && <p className="mt-0.5 text-xs text-danger" role="status">{previewError}</p>}
       </div>
       {/* Gradient disc when chosen; an empty ring otherwise — the pick reads at a glance down the list. */}
       <span className={`flex h-[22px] w-[22px] flex-shrink-0 items-center justify-center rounded-full ${selected ? 'bg-pair-purple-pink text-white' : 'border border-border-strong'}`}>

@@ -14,6 +14,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ voices })
   } catch (err) {
     console.error('[voices] failed to load:', err)
-    return NextResponse.json({ error: 'Failed to load voices' }, { status: 502 })
+    return NextResponse.json({ error: 'Couldn’t load voices — try again.' }, { status: 502 })
   }
 }
