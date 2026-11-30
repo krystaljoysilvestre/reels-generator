@@ -129,6 +129,25 @@ export async function listVoices(language?: string, opts?: { search?: string }):
   return voices.map(mapSharedVoice)
 }
 
+// Whether a narrator voice can still be used. Free: two catalog reads, no synthesis.
+// `GET /v1/voices/{id}` only knows voices in this account's library — a shared-library voice (which is
+// what listVoices offers, and what TTS accepts by id) answers 400 voice_not_found there. So a miss is
+// confirmed against the shared library by searching for the id itself, which returns that exact voice
+// while it is still shared. Only a voice that BOTH say is gone is 'missing'. Anything else (timeouts,
+// rate limits, auth) throws — the caller must not mistake "couldn't check" for "gone".
+export async function voiceAvailability(voiceId: string): Promise<'available' | 'missing'> {
+  try {
+    await getClient().voices.get(voiceId, {}, QUICK_OPTS)
+    return 'available'
+  } catch (err) {
+    const status = Number((err as Record<string, unknown>)['statusCode'])
+    if (status !== 400 && status !== 404) throw err
+  }
+  const res = await getShared({ search: voiceId, pageSize: 5 })
+  const voices = ((res['voices'] ?? []) as unknown) as Array<Record<string, unknown>>
+  return voices.some((v) => v['voice_id'] === voiceId) ? 'available' : 'missing'
+}
+
 // Expand ElevenLabs CharacterAlignmentResponseModel → AlignedChar[].
 // Validates the docs/08 §1 invariant: length must equal Array.from(narration).length.
 function toAlignedChars(

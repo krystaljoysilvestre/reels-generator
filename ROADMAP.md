@@ -22,7 +22,7 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 ### Claude Code: start here
 
-**First action: KDX-002/003 candidate handoff.** Recover the Nov 23 `preview-work` candidate and report its source ref and commit, or the exact missing access/artifact. Do not rebuild it without a new founder decision. If the candidate is missing, move only to the provider-free GH-30 rehearsal below; do not wait idle or change production.
+**First action: KDX-002/003 candidate handoff.** Recover the Nov 23 `preview-work` candidate from the earlier local worktree or exported patch. The exact ref was not found on GitHub. Report the source ref and commit, or the exact missing access/artifact. Do not rebuild it without a new founder decision. If the candidate is missing, move only to the provider-free GH-30 rehearsal below; do not wait idle or change production.
 
 | Gate | State | Next evidence |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 | [GH-29](https://github.com/krystaljoysilvestre/reels-generator/issues/29): current-output approval | Live per release evidence. The issue is still open for founder closure. | Include current-render approval and downloaded-version checks in GH-30. Do not treat the separate cover guard as proof of live publishing. |
 | [GH-30](https://github.com/krystaljoysilvestre/reels-generator/issues/30): fresh creator through export | Reopened; no verified fresh non-admin run. | Rehearse with fixtures: entry and sign-in → channel/narrator → save and resume → story/storyboard → playable video → approval → matching download; include one bounded recovery without lost work or repeat spend. Record build, artifact, time, cost, and any manual help. Flag account-email setup as unverified; a real invited or paid acceptance run requires separate approval. |
 
-**Creator blocker in review:** [PR #58](https://github.com/krystaljoysilvestre/reels-generator/pull/58) addresses the narrator wizard retry loops and stalled or missing voices under GH-28. It is open, with mocked browser checks, not a live fix. Review its evidence and include narrator failure/retry in the fixture rehearsal; do not duplicate the implementation.
+**Narrator recovery is live:** [PR #58](https://github.com/krystaljoysilvestre/reels-generator/pull/58) shipped on web `c26dacc` ([release receipt](https://github.com/krystaljoysilvestre/reels-generator/issues/28#issuecomment-7285865038)). In the GH-30 fixture rehearsal, confirm two decisions: regeneration preserves the narrator when the language is unchanged; Create is blocked only when the saved narrator is confirmed unavailable. A full creator run remains unverified.
 
 **Working order:** A clean, playable export is the first product milestone. Research and fixture-based quality comparisons may run in parallel, then build editable, versioned script approval and a timed storyboard with targeted retakes (KDX-012/013). Fix only observed journey blockers first (KDX-014). After that, pilot vertical drama, including monologue, lip sync, music and sound effects, and short ads as separate quality tracks. Keep YouTube-first scheduled publishing mock-only until an approved pilot; other platforms come later. Metered access and checkout wait for pilot cost and repeat-use evidence. The broader page redesign remains a separate design review, not board-approved engineering work.
 
@@ -40,13 +40,18 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 **Live (verified in production)**
 
-- The worker runs `77c0b12` (PR #57), deployed Nov 30 at ~06:40 UTC; the web stays on `486dc19`. Health and the worker startup log reported the new build. No migration; actual worker death mid-step not exercised live. See the [deployment receipt](https://github.com/krystaljoysilvestre/reels-generator/issues/27#issuecomment-7271221859).
+- Studio web runs `c26dacc` (PR #58, narrator recovery), deployed Nov 30 at ~17:09 UTC (Dec 1 Manila). The worker remains `77c0b12`. The receipt records health, sign-in page availability, and unauthenticated voice-check rejection. Real creator recovery remains unverified. [Release receipt](https://github.com/krystaljoysilvestre/reels-generator/issues/28#issuecomment-7285865038).
 
+- The worker runs `77c0b12` (PR #57, post text and cover ranking record their paid call as soon as it returns, #27),
+  deployed 2026-11-30 ~06:40 UTC with founder approval via `scripts/deploy-railway.sh worker` (worker `9e134f77`, no
+  migration). CI passed on `77c0b12` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46366806134)).
+  `/api/health` returns `build` `486dc19` and `workerBuild` `77c0b12`, and the worker's startup log reported
+  `77c0b12`. Not exercised live: a worker dying mid-step. Rollback: worker `4133445`.
 - Web runs `486dc19` (PR #56, abandoned runs on `/admin/costs`), deployed 2026-11-30 ~05:04 UTC with founder approval
   via `scripts/deploy-railway.sh web` (web `f9842369`, no migration). CI passed on `486dc19` itself
   ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46356593435)). `/api/health` returns
-  `build` `486dc19` and `workerBuild` `4133445` at that deploy, and a read-only production query of the abandoned-runs count
-  succeeded. #56 changed only the web. Rollback: web `4133445`.
+  `build` `486dc19` and `workerBuild` `4133445`, and a read-only production query of the abandoned-runs count
+  succeeded. The worker stays on `4133445`; #56 changes only the web. Rollback: web `4133445`.
 - Before that: web and worker on `4133445` (PR #55, one live run per step, #27), deployed 2026-11-30 ~04:40 UTC with founder
   approval via `scripts/deploy-railway.sh all` from a clean worktree (web `3fc334f1`, worker `7ab038a9`). CI passed
   on `4133445` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46353302903)). The
@@ -67,7 +72,7 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
   [Evidence](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7255249182).
 - Earlier the same day: `da45cf6` on both services (PR #48, Redis-down rate limits; web `39966810`), then the worker
   alone on `db362bf` (PR #52, paid spend kept when video QA or an SFX upload fails; `cbaa0529`).
-- `main` includes `77c0b12` (PR #57) on top of PR #56 (abandoned runs on `/admin/costs`, `486dc19`), PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
+- Engineering baseline `c26dacc` (PR #58) includes PR #57 (spend recorded as billed in post text and cover ranking, `77c0b12`), PR #56 (abandoned runs on `/admin/costs`, `486dc19`), PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
   (cost kept on video-QA and SFX-upload failure, `db362bf`), on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
   2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
   `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
@@ -166,10 +171,19 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
    ([finding](https://github.com/krystaljoysilvestre/reels-generator/issues/27#issuecomment-7269888957)). Of the six
    steps that reported spend only at the end, render and render checks are free, and compilations and ending repair
    already record each charge as it is billed. The PR that carries this update makes post text and cover ranking
-   record their one paid call as soon as it returns.
+   record their one paid call as soon as it returns. PR #57 (`77c0b12`), live on the worker 2026-11-30.
+6. **[#28](https://github.com/krystaljoysilvestre/reels-generator/issues/28)**: a creator recovers from narrator
+   voice errors in the channel wizard without restarting setup or losing their pick. Started 2026-11-30.
+   [Reproduction](https://github.com/krystaljoysilvestre/reels-generator/issues/28#issuecomment-7271703545): an
+   empty recommendation re-sent the paid call 73 times in 8s, a failed full list re-fetched 95 times in 8s, a hung
+   recommendation spun with no way out, a failed sample played silently, and a saved voice no longer offered was
+   accepted unseen. The PR that carries this update fixes all five. Founder decisions 2026-11-30: a profile
+   re-generate keeps the narrator unless the language changed (then it is cleared with a reason and never
+   auto-replaced), and a saved voice is checked with ElevenLabs on the step and again on Create; only a confirmed
+   missing voice blocks.
 
 Other open issues are not in the current priorities:
-[#28](https://github.com/krystaljoysilvestre/reels-generator/issues/28) (production safety) and [#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
+[#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
 (drama mode, publishing copy, News Today PH pilot).
 
 The September plan below is kept as history. Where it conflicts with this handoff or the 2026-11-03 recovery record,
