@@ -22,6 +22,11 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 **Live (verified in production)**
 
+- The worker runs `77c0b12` (PR #57, post text and cover ranking record their paid call as soon as it returns, #27),
+  deployed 2026-11-30 ~06:40 UTC with founder approval via `scripts/deploy-railway.sh worker` (worker `9e134f77`, no
+  migration). CI passed on `77c0b12` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46366806134)).
+  `/api/health` returns `build` `486dc19` and `workerBuild` `77c0b12`, and the worker's startup log reported
+  `77c0b12`. Not exercised live: a worker dying mid-step. Rollback: worker `4133445`.
 - Web runs `486dc19` (PR #56, abandoned runs on `/admin/costs`), deployed 2026-11-30 ~05:04 UTC with founder approval
   via `scripts/deploy-railway.sh web` (web `f9842369`, no migration). CI passed on `486dc19` itself
   ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46356593435)). `/api/health` returns
@@ -47,7 +52,7 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
   [Evidence](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7255249182).
 - Earlier the same day: `da45cf6` on both services (PR #48, Redis-down rate limits; web `39966810`), then the worker
   alone on `db362bf` (PR #52, paid spend kept when video QA or an SFX upload fails; `cbaa0529`).
-- `main` is `486dc19`: PR #56 (abandoned runs on `/admin/costs`, `486dc19`), PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
+- `main` is `77c0b12`: PR #57 (spend recorded as billed in post text and cover ranking, `77c0b12`), PR #56 (abandoned runs on `/admin/costs`, `486dc19`), PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
   (cost kept on video-QA and SFX-upload failure, `db362bf`), on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
   2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
   `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
@@ -146,10 +151,19 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
    ([finding](https://github.com/krystaljoysilvestre/reels-generator/issues/27#issuecomment-7269888957)). Of the six
    steps that reported spend only at the end, render and render checks are free, and compilations and ending repair
    already record each charge as it is billed. The PR that carries this update makes post text and cover ranking
-   record their one paid call as soon as it returns.
+   record their one paid call as soon as it returns. PR #57 (`77c0b12`), live on the worker 2026-11-30.
+6. **[#28](https://github.com/krystaljoysilvestre/reels-generator/issues/28)**: a creator recovers from narrator
+   voice errors in the channel wizard without restarting setup or losing their pick. Started 2026-11-30.
+   [Reproduction](https://github.com/krystaljoysilvestre/reels-generator/issues/28#issuecomment-7271703545): an
+   empty recommendation re-sent the paid call 73 times in 8s, a failed full list re-fetched 95 times in 8s, a hung
+   recommendation spun with no way out, a failed sample played silently, and a saved voice no longer offered was
+   accepted unseen. The PR that carries this update fixes all five. Founder decisions 2026-11-30: a profile
+   re-generate keeps the narrator unless the language changed (then it is cleared with a reason and never
+   auto-replaced), and a saved voice is checked with ElevenLabs on the step and again on Create; only a confirmed
+   missing voice blocks.
 
 Other open issues are not in the current priorities:
-[#28](https://github.com/krystaljoysilvestre/reels-generator/issues/28) (production safety) and [#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
+[#31](https://github.com/krystaljoysilvestre/reels-generator/issues/31)–[#39](https://github.com/krystaljoysilvestre/reels-generator/issues/39)
 (drama mode, publishing copy, News Today PH pilot).
 
 The September plan below is kept as history. Where it conflicts with this handoff or the 2026-11-03 recovery record,
