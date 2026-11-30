@@ -65,6 +65,8 @@ interface StoryboardEditorProps {
   renderQa: 'passed' | 'failed' | null // did the automated render checks pass? null = they didn't run
   // Spot check only: the version on screen and, if it can't be approved, why (specs/approval-readiness.md).
   approval: { revision: number; blockedReason: string | null } | null
+  /** Why the cover can't be published yet (still being rebuilt); null = it can (specs/approval-readiness.md). */
+  coverBlockedReason: string | null
   renderSize: string // the channel's real output size, e.g. "1080×1920", named on the render ledger
   captionStyle: CaptionStyle // the channel's burned-in caption look, previewed on the stage
   musicMood: string | null // this reel's background-music mood override (MusicMood); null = inherit the channel default
@@ -85,7 +87,7 @@ interface StoryboardEditorProps {
 export function StoryboardEditor({
   reel, story, scenes: initialScenes, voicePool, voiceRecommend,
   sceneImages, sceneImageQa, sceneImageHistory, sceneVideoVariations, renderUrl: initialRenderUrl, renderDurationSecs, packaging,
-  postMeta, renderQa, approval, renderSize, captionStyle,
+  postMeta, renderQa, approval, coverBlockedReason, renderSize, captionStyle,
   musicMood: initialMusicMood, channelMusicMood, aiMusic, musicMode, channelMusicTracks, musicUploadUrl: initialMusicUploadUrl,
   initialVideoEffects, initialOperatorSfx, initialVoiceSettings,
   channelName, genreCategory, moodTint, failure,
@@ -1258,6 +1260,7 @@ export function StoryboardEditor({
           costCents={reel.costCents}
           qa={renderQa}
           approvalBlockedReason={approval ? approval.blockedReason : 'Reload the page to approve this reel.'}
+          coverBlockedReason={coverBlockedReason}
           scheduledAt={reel.scheduledAt ?? null}
           metricsViews={reel.metricsViews}
           postMeta={postMeta}

@@ -48,10 +48,55 @@ routes that don't change the video, with the reason, and fails if a new route is
 ## What does not invalidate approval
 
 - **Cover and post text** (`set-cover-frame`, `post-meta`): packaging, not the video. A cover that is still
-  being built blocks publishing, not approval. That publishing check is a follow-up: `compose_cover` runs
-  outside `runStep` and leaves no durable record yet.
+  being built blocks publishing, not approval (see "Cover readiness" below).
 - **Channel-level settings** (caption style, grade): they apply to every reel. The approved video is still
   the one the creator watched.
+
+## Cover readiness (publishing)
+
+**Added 2026-11-29.** Publishing ships the cover file as it is at that moment, and the cover is rebuilt off to
+the side (`compose_cover`, outside `runStep`) whenever the creator changes its words or frame. Before this rule,
+publishing in that window, or after a rebuild that failed or was never queued, shipped the cover with the
+replaced words. A local reproduction uploaded the "OLD WORDS" cover with a 200.
+
+A cover is current when the cover file was built from:
+
+1. the current cover words (`thumbnailText`, falling back to the title, exactly as the cover does), and
+2. the creator's picked frame (`reels.cover.frameAssetId`), when there is one.
+
+Every cover asset records both (`meta.title`, `meta.frameAssetId`), so no new column is needed. A reel with
+no cover words has no cover to wait for. A reel with cover words and no cover file is **blocked** (founder
+decision, 2026-11-29), not published with the platform's auto-picked frame.
+
+The rule is `coverReadiness()` in `@reels/core`. `loadCoverReadiness()` in `@reels/db` reads its facts. It
+is enforced on every path that ships the cover:
+
+- the YouTube upload route (409 with the reason);
+- auto-publish, which leaves the reel approved with a note to upload from the reel;
+- the post package download (409; decision 2026-11-29: the zip is how creators post by hand).
+
+"Mark as published" is unaffected: it records a post the creator already made. On the reel screen the YouTube
+button, **Download cover** and **Post package** are disabled with the reason.
+
+Each refusal asks for a rebuild. Saving the post text asks for one whenever the cover is not current, not only
+when the words changed, so saving again retries a rebuild that failed or was never queued.
+
+Production on 2026-11-29: all 9 reels past rendering had a current cover, so the rule refused nothing at
+deploy.
+
+Evidence:
+
+- `packages/core/src/types/cover-readiness.test.ts`.
+- `apps/web/src/app/api/pipeline/publish-youtube/cover.integration.test.ts` (real PostgreSQL) covers:
+  - a current cover published;
+  - old words refused for upload and download;
+  - published once rebuilt;
+  - a failed queue retried on re-save;
+  - a replaced frame;
+  - a missing cover;
+  - no post text.
+- The auto-publish case is in `apps/worker/src/publishing-handoff.integration.test.ts`.
+- The disabled controls are tested in `publishing-handoff.test.ts`.
 
 ## Pending or failed production work
 

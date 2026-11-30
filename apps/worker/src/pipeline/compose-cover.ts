@@ -16,12 +16,12 @@ import { join } from 'node:path'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { getDb, reels, scenes, assets, channels } from '@reels/db'
 import { downloadBuffer, uploadBuffer, YOUTUBE_THUMBNAIL_MAX_BYTES } from '@reels/providers'
-import { PostMetaSchema, CaptionStyleSchema, ReelCoverSchema, channelPlatformPreset, thumbnailOverlay } from '@reels/core'
+import { PostMetaSchema, CaptionStyleSchema, ReelCoverSchema, channelPlatformPreset, coverStorageKey, thumbnailOverlay } from '@reels/core'
 import { renderThumbnailStill } from '@reels/render/remotion/render-remotion'
 
 // One constant key per reel → the cover upserts in place, so every consumer (publish-youtube, auto-gate,
-// the export zip) keeps resolving the same path and none of them needed changing.
-export const coverStorageKey = (reelId: string) => `reels/${reelId}/thumbnail.jpg`
+// the export zip) keeps resolving the same path. Defined in @reels/core beside the cover readiness rule.
+export { coverStorageKey }
 
 export interface ComposeCoverResult {
   storageKey: string

@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@reels/db', async () => ({
   ...await vi.importActual<typeof Database>('@reels/db'),
+  loadCoverReadiness: async () => ({ ready: true }),
   getDb: () => ({
     query: {
       reels: { findFirst: mocks.reel },

@@ -22,7 +22,7 @@ import type { PublishDestination, SavedPublication } from './publishing-handoff'
 // the primary action is whatever this reel's next real step is).
 export function ReelReady({
   reelId, channelId, status, title, renderUrl, coverUrl, sceneCount, estSecs, timedSecs, voiceName, musicName, costCents,
-  qa, approvalBlockedReason, metricsViews, postMeta, onBack, onRerender, onApprove, loading, error,
+  qa, approvalBlockedReason, coverBlockedReason, metricsViews, postMeta, onBack, onRerender, onApprove, loading, error,
   coverPicker, publishTools, destinations, historicalPublications, hasSubtitles,
 }: {
   reelId: string
@@ -44,6 +44,8 @@ export function ReelReady({
   qa: 'passed' | 'failed' | null
   /** Why this reel can't be approved right now; null = it can. */
   approvalBlockedReason: string | null
+  /** Why the cover can't be published yet; null = it can. Holds back every path that ships the cover. */
+  coverBlockedReason: string | null
   scheduledAt: string | null
   metricsViews: number | null
   postMeta: PostMeta | null
@@ -203,7 +205,7 @@ export function ReelReady({
                 )}
               </button>
             )}
-            <PublishingDownloads reelId={reelId} renderUrl={renderUrl} coverUrl={coverUrl} hasSubtitles={hasSubtitles} />
+            <PublishingDownloads reelId={reelId} renderUrl={renderUrl} coverUrl={coverUrl} hasSubtitles={hasSubtitles} coverBlockedReason={coverBlockedReason} />
 
             <div className="flex flex-wrap gap-2.5 [&>*]:flex-1">
               {!isOut && (
@@ -215,7 +217,7 @@ export function ReelReady({
             </div>
             {/* Post caption (the full package), YouTube upload, log performance — per state. */}
             <div className="flex flex-wrap gap-2.5 [&>*]:flex-1">{publishTools}</div>
-            {canPost && <PublishingHandoff reelId={reelId} channelId={channelId} destinations={destinations} history={historicalPublications} />}
+            {canPost && <PublishingHandoff reelId={reelId} channelId={channelId} destinations={destinations} history={historicalPublications} coverBlockedReason={coverBlockedReason} />}
             {error && <p className="text-xs text-night-danger">{error}</p>}
           </div>
         </div>
