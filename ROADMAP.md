@@ -28,9 +28,11 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 | --- | --- | --- |
 | KDX-001: public homepage/demo | Live | Keep the demo reachable and the invite CTA accurate. Recheck phone and desktop after a landing release. |
 | KDX-002/003: sample-only open signup | Blocked on candidate handoff. Studio remains approval-based. | On isolated staging, verify real sign-in on phone and desktop, a usable provider-free sample, and no paid jobs or provider calls from either the UI or API. Confirm signup and email ceilings across replicas and during Redis downtime; the current fallback is per process. Record rollback before requesting launch approval. |
-| [GH-27](https://github.com/krystaljoysilvestre/reels-generator/issues/27): generation cost safeguards | Issue closed. Duplicate-step guard and abandoned-run reporting are live per release evidence; [PR #57](https://github.com/krystaljoysilvestre/reels-generator/pull/57) is merged with local worker checks, deployment not verified here. | Reuse mock-provider and Postgres checks. Keep uncertain provider charges visible; do not report them as zero. No real crash/redelivery was exercised live. |
+| [GH-27](https://github.com/krystaljoysilvestre/reels-generator/issues/27): generation cost safeguards | Issue closed. Duplicate-step guard and abandoned-run reporting are live per release evidence; [PR #57](https://github.com/krystaljoysilvestre/reels-generator/pull/57) is live on the worker per the [deployment receipt](https://github.com/krystaljoysilvestre/reels-generator/issues/27#issuecomment-7271221859). | Reuse mock-provider and Postgres checks. Keep uncertain provider charges visible; do not report them as zero. No real crash/redelivery was exercised live. |
 | [GH-29](https://github.com/krystaljoysilvestre/reels-generator/issues/29): current-output approval | Live per release evidence. The issue is still open for founder closure. | Include current-render approval and downloaded-version checks in GH-30. Do not treat the separate cover guard as proof of live publishing. |
 | [GH-30](https://github.com/krystaljoysilvestre/reels-generator/issues/30): fresh creator through export | Reopened; no verified fresh non-admin run. | Rehearse with fixtures: entry and sign-in → channel/narrator → save and resume → story/storyboard → playable video → approval → matching download; include one bounded recovery without lost work or repeat spend. Record build, artifact, time, cost, and any manual help. Flag account-email setup as unverified; a real invited or paid acceptance run requires separate approval. |
+
+**Creator blocker in review:** [PR #58](https://github.com/krystaljoysilvestre/reels-generator/pull/58) addresses the narrator wizard retry loops and stalled or missing voices under GH-28. It is open, with mocked browser checks, not a live fix. Review its evidence and include narrator failure/retry in the fixture rehearsal; do not duplicate the implementation.
 
 **Working order:** A clean, playable export is the first product milestone. Research and fixture-based quality comparisons may run in parallel, then build editable, versioned script approval and a timed storyboard with targeted retakes (KDX-012/013). Fix only observed journey blockers first (KDX-014). After that, pilot vertical drama, including monologue, lip sync, music and sound effects, and short ads as separate quality tracks. Keep YouTube-first scheduled publishing mock-only until an approved pilot; other platforms come later. Metered access and checkout wait for pilot cost and repeat-use evidence. The broader page redesign remains a separate design review, not board-approved engineering work.
 
@@ -38,11 +40,13 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
 
 **Live (verified in production)**
 
+- The worker runs `77c0b12` (PR #57), deployed Nov 30 at ~06:40 UTC; the web stays on `486dc19`. Health and the worker startup log reported the new build. No migration; actual worker death mid-step not exercised live. See the [deployment receipt](https://github.com/krystaljoysilvestre/reels-generator/issues/27#issuecomment-7271221859).
+
 - Web runs `486dc19` (PR #56, abandoned runs on `/admin/costs`), deployed 2026-11-30 ~05:04 UTC with founder approval
   via `scripts/deploy-railway.sh web` (web `f9842369`, no migration). CI passed on `486dc19` itself
   ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46356593435)). `/api/health` returns
-  `build` `486dc19` and `workerBuild` `4133445`, and a read-only production query of the abandoned-runs count
-  succeeded. The worker stays on `4133445`; #56 changes only the web. Rollback: web `4133445`.
+  `build` `486dc19` and `workerBuild` `4133445` at that deploy, and a read-only production query of the abandoned-runs count
+  succeeded. #56 changed only the web. Rollback: web `4133445`.
 - Before that: web and worker on `4133445` (PR #55, one live run per step, #27), deployed 2026-11-30 ~04:40 UTC with founder
   approval via `scripts/deploy-railway.sh all` from a clean worktree (web `3fc334f1`, worker `7ab038a9`). CI passed
   on `4133445` itself ([run](https://github.com/krystaljoysilvestre/reels-generator/actions/runs/46353302903)). The
@@ -63,7 +67,7 @@ tree. Nothing below authorizes paid generation, deployment or live configuration
   [Evidence](https://github.com/krystaljoysilvestre/reels-generator/issues/29#issuecomment-7255249182).
 - Earlier the same day: `da45cf6` on both services (PR #48, Redis-down rate limits; web `39966810`), then the worker
   alone on `db362bf` (PR #52, paid spend kept when video QA or an SFX upload fails; `cbaa0529`).
-- `main` includes `77c0b12` (PR #57; worker deployment not verified) PR #56 (abandoned runs on `/admin/costs`, `486dc19`), PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
+- `main` includes `77c0b12` (PR #57) on top of PR #56 (abandoned runs on `/admin/costs`, `486dc19`), PR #55 (one live run per step, `4133445`), PR #54 (cover blocks publishing, `93ab94a`) and PR #53 (approval readiness, `fc96080`) on top of PR #51 (hero fixes, `dfd5d51`) and PR #52
   (cost kept on video-QA and SFX-upload failure, `db362bf`), on top of `cd13d16`. Before that, PR #49 (runbook: Vercel skips unaffected merges, `abd9299`) and PR #50 (this handoff and the
   2026-11-03 recovery record moved onto `main`, `cd13d16`) on top of `da45cf6`. Earlier: PR #47 (release runbook,
   `442e854`), PR #48 (Redis-down limiter fix, `da45cf6`), PR #42 (KDX-001, `ca7f14a`), PR #43 (bundled landing fonts,
