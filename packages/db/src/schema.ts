@@ -562,6 +562,17 @@ export const pipelineSteps = pgTable(
     costCents: integer('cost_cents').notNull().default(0),
     startedAt: timestamp('started_at'),
     finishedAt: timestamp('finished_at'),
+    // The live run stamps this while it works (runStep's heartbeat). A `running` row whose heartbeat has gone
+    // quiet was abandoned (the worker died), not in flight, so another delivery may take it over. Null on rows
+    // written before migration 0070: runStep falls back to started_at.
+    heartbeatAt: timestamp('heartbeat_at'),
+    // Runs of this step abandoned by a dead worker (#27). An abandoned run may have been charged by the
+    // provider without recording it, so these counts are the record of spend that can't be known, kept apart
+    // from cost_cents (which holds only spend that was reported). In a row: drives runStep's takeover cap
+    // (take over once, then stop the reel for the creator to retry); reset when the step starts fresh.
+    // Lifetime: never reset.
+    abandonedInARow: integer('abandoned_in_a_row').notNull().default(0),
+    abandonedRuns: integer('abandoned_runs').notNull().default(0),
   },
   (t) => ({
     idxReel: index('idx_pipeline_steps_reel').on(t.reelId),

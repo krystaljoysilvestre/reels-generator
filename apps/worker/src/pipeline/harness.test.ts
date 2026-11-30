@@ -31,7 +31,7 @@ describe('queued paid work respects current account access', () => {
     mocks.reel.mockResolvedValue({ id: 'reel', channelId: 'channel', costCents: 0 })
     mocks.owner.mockResolvedValue(activeOwner)
     mocks.globalSpend.mockResolvedValue(0)
-    mocks.insert.mockReturnValue({ values: () => ({ onConflictDoUpdate: async () => undefined }) })
+    mocks.insert.mockReturnValue({ values: () => ({ onConflictDoUpdate: () => ({ returning: async () => [{ abandonedInARow: 0 }] }) }) })
     mocks.update.mockReturnValue({ set: () => ({ where: async () => undefined }) })
   })
 
