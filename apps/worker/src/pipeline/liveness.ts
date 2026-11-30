@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { getDb, pipelineSteps, reels } from '@reels/db'
 
 // Pipeline liveness — keep a hung step or a dead worker from parking a reel (and a BullMQ slot) forever.
@@ -60,12 +60,21 @@ export async function reapStuckReels(thresholdMs: number = STUCK_REEL_THRESHOLD_
   const stuck = await db
     .select({ reelId: pipelineSteps.reelId, stepName: pipelineSteps.stepName })
     .from(pipelineSteps)
-    .where(and(eq(pipelineSteps.status, 'running'), lt(pipelineSteps.startedAt, cutoff)))
+    // Judged by the heartbeat a live run keeps fresh (runStep), falling back to started_at for rows written
+    // before heartbeats existed, so a long run that is still working is never reaped.
+    .where(and(
+      eq(pipelineSteps.status, 'running'),
+      sql`coalesce(${pipelineSteps.heartbeatAt}, ${pipelineSteps.startedAt}) < ${cutoff.toISOString()}::timestamp`,
+    ))
 
   for (const s of stuck) {
     await db
       .update(pipelineSteps)
-      .set({ status: 'failed', error: 'reaped: stuck in running past the stuck-reel threshold', finishedAt: new Date() })
+      // The reaped run was abandoned and may have been charged without recording it (#27): count it.
+      .set({
+        status: 'failed', error: 'reaped: stuck in running past the stuck-reel threshold', finishedAt: new Date(),
+        abandonedRuns: sql`${pipelineSteps.abandonedRuns} + 1`,
+      })
       .where(and(eq(pipelineSteps.reelId, s.reelId), eq(pipelineSteps.stepName, s.stepName)))
     // Only flip reels that are still in a transient state — never clobber one an operator has since moved on.
     await db
