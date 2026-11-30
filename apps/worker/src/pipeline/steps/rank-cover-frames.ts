@@ -81,7 +81,7 @@ export async function rankCoverFrames(reelId: string): Promise<void> {
 
   const inputHash = `${COVER_FRAME_V1_VERSION}:${candidates.map((s) => s.imageAssetId).join(',')}:${overlay}`
 
-  await runStep<ReelCover>({ reelId, stepName: 'rank_cover_frames', inputHash }, async () => {
+  await runStep<ReelCover>({ reelId, stepName: 'rank_cover_frames', inputHash }, async (cost) => {
     const allAssets = await db.query.assets.findMany({ where: eq(assets.reelId, reelId) })
     const images = await Promise.all(
       candidates.map(async (s) => {
@@ -114,6 +114,7 @@ export async function rankCoverFrames(reelId: string): Promise<void> {
         },
       ],
     })
+    cost.add(res.costCents) // recorded now, so a run that dies before the step ends keeps it
 
     // Map the model's candidate indices back to real assets, dropping anything out of range rather than
     // trusting the index blindly — an invented candidate number would otherwise pick an arbitrary frame.

@@ -64,7 +64,7 @@ export async function generatePostMeta(reelId: string): Promise<void> {
   // move on — the expensive downstream steps are the ones that should enforce the cap for real.
   let result: { output: PostMeta; skipped: boolean }
   try {
-    result = await runStep<PostMeta>({ reelId, stepName: 'generate_post_meta', inputHash }, async () => {
+    result = await runStep<PostMeta>({ reelId, stepName: 'generate_post_meta', inputHash }, async (cost) => {
       // Tracked outside the try: the LLM can succeed and the schema parse below still throw, in which
       // case the tokens were already billed. Falling back to a minimal meta is free — the call wasn't.
       let spent = 0
@@ -78,6 +78,7 @@ export async function generatePostMeta(reelId: string): Promise<void> {
           maxTokens: 800,
         })
         spent = llm.costCents
+        cost.add(spent) // recorded now, so a run that dies before the step ends keeps it
         const meta = PostMetaSchema.parse({ ...PostMetaLlmSchema.parse(llm.data), v: 1, language: reel.language })
         return { output: meta, costCents: spent }
       } catch (err) {
