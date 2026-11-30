@@ -1,7 +1,7 @@
-import { getDb, channels, reels, compilations, assets, trendingNiches, spendEvents } from '@reels/db'
+import { getDb, channels, reels, compilations, assets, trendingNiches, spendEvents, abandonedRunSummary } from '@reels/db'
 import { and, count, desc, eq, gte, inArray, isNotNull, sql, sum } from 'drizzle-orm'
 import Link from 'next/link'
-import { DEFAULT_BUDGET_CAPS_CENTS } from '@reels/core'
+import { DEFAULT_BUDGET_CAPS_CENTS, baseStepName } from '@reels/core'
 import { requireAdmin } from '@/lib/auth'
 import { ReelStatusPill } from '@/components/ReelStatusPill'
 
@@ -80,6 +80,7 @@ export default async function AdminCostsPage() {
     dailyReels,
     dailyComps,
     topReels,
+    abandoned,
   ] = await Promise.all([
     db.select({ cents: sum(reels.costCents), n: count() }).from(reels),
     db.select({ cents: sum(reels.costCents), n: count() }).from(reels).where(gte(reels.createdAt, monthStart)),
@@ -125,6 +126,7 @@ export default async function AdminCostsPage() {
       .innerJoin(channels, eq(reels.channelId, channels.id))
       .orderBy(desc(reels.costCents))
       .limit(10),
+    abandonedRunSummary(),
   ])
 
   const n = (v: string | number | null | undefined) => Number(v ?? 0)
@@ -311,6 +313,32 @@ export default async function AdminCostsPage() {
           <p className="mt-2 text-xs text-faint">
             Itemized rows come from per-asset cost records. Story and language-model spend (and music, which has no
             asset record yet) is the remainder of reel spend after itemized assets — derived, not itemized.
+          </p>
+        </section>
+
+        {/* Abandoned runs: spend that may exist but was never reported (specs/step-claim.md) */}
+        <section>
+          <h2 className="micro-label mb-3.5">Abandoned runs · spend not recorded</h2>
+          <div className="card overflow-hidden">
+            <div className="divide-y divide-border">
+              <Row
+                label="Runs abandoned mid-step"
+                value={abandoned.runs === 0 ? 'None' : `${abandoned.runs} in ${abandoned.steps} ${abandoned.steps === 1 ? 'step' : 'steps'} · ${abandoned.reels} ${abandoned.reels === 1 ? 'reel' : 'reels'}`}
+              />
+              {abandoned.worst.map((r) => (
+                <Row
+                  key={`${r.reelId}:${r.stepName}`}
+                  label={`${r.channelName} · ${baseStepName(r.stepName).replace(/_/g, ' ')}${r.stepName.includes(':') ? ` (${r.stepName.split(':').slice(1).join(':')})` : ''}`}
+                  value={`${r.abandonedRuns}× · ${r.status}${r.startedAt ? ` · ${new Date(r.startedAt).toLocaleDateString()}` : ''}`}
+                  muted
+                />
+              ))}
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-faint">
+            A run is abandoned when its worker stops mid-step (a crash or a restart). The provider may have charged for
+            it without the cost being reported, so these runs are counted here instead of being added to spend as $0.
+            Spend a step reports while it runs is already recorded above; this covers what it hadn&apos;t reported yet.
           </p>
         </section>
 
